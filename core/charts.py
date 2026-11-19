@@ -11,6 +11,49 @@ import matplotlib.lines as mlines
 matplotlib.use("Agg")
 
 
+def _ensure_adjusted_happiness_ready(session_of_rounds):
+    """Ensure adjusted happiness values exist before plotting."""
+    players = getattr(session_of_rounds, "players", [])
+    rounds = getattr(session_of_rounds, "rounds", [])
+    expected_rounds = len(rounds)
+
+    needs_recompute = not hasattr(session_of_rounds, "mean_happiness_adjusted")
+    if not needs_recompute:
+        for player in players:
+            adjusted_history = getattr(player, "adjusted_happiness_gained_history", None)
+            compensation_history = getattr(player, "unavailable_compensation_history", None)
+            if not hasattr(player, "adjusted_happiness"):
+                needs_recompute = True
+                break
+            if adjusted_history is None or len(adjusted_history) != expected_rounds:
+                needs_recompute = True
+                break
+            if compensation_history is None or len(compensation_history) != expected_rounds:
+                needs_recompute = True
+                break
+
+    if needs_recompute and hasattr(session_of_rounds, "recalculate_session_statistics"):
+        session_of_rounds.recalculate_session_statistics()
+
+
+def _plot_happiness_value(player):
+    return getattr(player, "adjusted_happiness", player.happiness)
+
+
+def _plot_happiness_gain(player, round_idx):
+    adjusted_history = getattr(player, "adjusted_happiness_gained_history", None)
+    if adjusted_history is not None and round_idx < len(adjusted_history):
+        return adjusted_history[round_idx]
+
+    if (
+        hasattr(player, "happiness_gained_history")
+        and round_idx < len(player.happiness_gained_history)
+        and player.happiness_gained_history[round_idx] is not None
+    ):
+        return player.happiness_gained_history[round_idx]
+    return 0
+
+
 def plot_happiness_charts(
     session_of_rounds, save_path=None, save_png=True, png_dir=None
 ):
@@ -26,6 +69,8 @@ def plot_happiness_charts(
     import matplotlib.pyplot as plt  # noqa: PLC0415
     import numpy as np  # noqa: PLC0415
     import seaborn as sns  # noqa: PLC0415
+
+    _ensure_adjusted_happiness_ready(session_of_rounds)
 
     # Close any existing figures to prevent memory issues
     plt.close("all")
@@ -47,7 +92,9 @@ def plot_happiness_charts(
     fig, axes = plt.subplots(2, 2, figsize=(24, 13))
 
     # Prepare data
-    happiness_values = [player.happiness for player in session_of_rounds.players]
+    happiness_values = [
+        _plot_happiness_value(player) for player in session_of_rounds.players
+    ]
     player_names = [player.name for player in session_of_rounds.players]
     levels = [player.level for player in session_of_rounds.players]
     games_played = [player.games_played for player in session_of_rounds.players]
@@ -61,8 +108,8 @@ def plot_happiness_charts(
         color="skyblue",
         edgecolor="black",
     )
-    ax1.set_title("Happiness Distribution", fontsize=14, fontweight="bold")
-    ax1.set_xlabel("Happiness Score")
+    ax1.set_title("Adjusted Happiness Distribution", fontsize=14, fontweight="bold")
+    ax1.set_xlabel("Adjusted Happiness Score")
     ax1.set_ylabel("Number of Players")
     ax1.grid(axis="y", alpha=0.3)
 
@@ -91,11 +138,13 @@ def plot_happiness_charts(
         cmap="RdYlGn",
     )
     ax2.set_title(
-        "Level vs Happiness\n(Size = Games Played)", fontsize=14, fontweight="bold"
+        "Level vs Adjusted Happiness\n(Size = Games Played)",
+        fontsize=14,
+        fontweight="bold",
     )
 
     ax2.set_xlabel("Player Level")
-    ax2.set_ylabel("Happiness Score")
+    ax2.set_ylabel("Adjusted Happiness Score")
     ax2.grid(alpha=0.3)
 
     # Add player name annotations with white boxes
@@ -126,7 +175,7 @@ def plot_happiness_charts(
     happiness_by_gender = defaultdict(list)
     for player in session_of_rounds.players:
         gender = getattr(player, "gender", "Unknown")
-        happiness_by_gender[gender].append(player.happiness)
+        happiness_by_gender[gender].append(_plot_happiness_value(player))
 
     # Prepare data for boxplot
     box_data = []
@@ -159,8 +208,10 @@ def plot_happiness_charts(
         patch.set_facecolor(color)
         patch.set_alpha(0.7)
 
-    ax3.set_title("Happiness Distribution by Gender", fontsize=14, fontweight="bold")
-    ax3.set_ylabel("Happiness Score")
+    ax3.set_title(
+        "Adjusted Happiness Distribution by Gender", fontsize=14, fontweight="bold"
+    )
+    ax3.set_ylabel("Adjusted Happiness Score")
     ax3.grid(axis="y", alpha=0.3)
 
     # Add mean values as text
@@ -213,12 +264,7 @@ def plot_happiness_charts(
 
         for round_idx in range(len(session_of_rounds.rounds)):
             # Get happiness gained in this round from history
-            if hasattr(player, "happiness_gained_history") and round_idx < len(
-                player.happiness_gained_history
-            ):
-                happiness_gain = player.happiness_gained_history[round_idx]
-                if happiness_gain is not None:
-                    cumulative_happiness += happiness_gain
+            cumulative_happiness += _plot_happiness_gain(player, round_idx)
             happiness_progression.append(cumulative_happiness)
 
         if i < _N_C * _N_S:
@@ -244,7 +290,9 @@ def plot_happiness_charts(
         )
         legend_lines_evo.append(line)
 
-    ax4.set_title("Happiness Evolution by Round", fontsize=14, fontweight="bold")
+    ax4.set_title(
+        "Adjusted Happiness Evolution by Round", fontsize=14, fontweight="bold"
+    )
     ax4.set_xlabel("Round Number")
     ax4.set_ylabel("Cumulative Happiness")
     # Legend in alphabetical order (players already sorted).
@@ -305,6 +353,8 @@ def plot_team_analysis(session_of_rounds, save_path=None, save_png=True, png_dir
     import numpy as np  # noqa: PLC0415
     import networkx as nx  # noqa: PLC0415
 
+    _ensure_adjusted_happiness_ready(session_of_rounds)
+
     # Close any existing figures to prevent memory issues
     plt.close("all")
 
@@ -332,7 +382,9 @@ def plot_team_analysis(session_of_rounds, save_path=None, save_png=True, png_dir
 
     # Add all players as nodes
     for player in session_of_rounds.players:
-        G.add_node(player.name, level=player.level, happiness=player.happiness)
+        G.add_node(
+            player.name, level=player.level, happiness=_plot_happiness_value(player)
+        )
 
     # Add edges for partnerships
     partnership_counts = defaultdict(int)
@@ -403,7 +455,7 @@ def plot_team_analysis(session_of_rounds, save_path=None, save_png=True, png_dir
         )
 
     ax1.set_title(
-        "Partnership Network\n(Node size = Happiness, Color = Level,\nEdge thickness = Partnerships)",
+        "Partnership Network\n(Node size = Adjusted Happiness, Color = Level,\nEdge thickness = Partnerships)",
         fontsize=12,
         fontweight="bold",
     )
@@ -415,7 +467,9 @@ def plot_team_analysis(session_of_rounds, save_path=None, save_png=True, png_dir
 
     # Add all players as nodes with same attributes as partnership graph
     for player in session_of_rounds.players:
-        H.add_node(player.name, level=player.level, happiness=player.happiness)
+        H.add_node(
+            player.name, level=player.level, happiness=_plot_happiness_value(player)
+        )
 
     # Add edges for pairs with >= 2 meetings (opponent_pairs computed at function top)
     for pair, count in opponent_pairs.items():
@@ -500,7 +554,7 @@ def plot_team_analysis(session_of_rounds, save_path=None, save_png=True, png_dir
         )
 
     ax2.set_title(
-        "Opponent Network\n(Node size = Happiness, Color = Level,\nEdge = faced >=2 times, Edge thickness = Times faced)",
+        "Opponent Network\n(Node size = Adjusted Happiness, Color = Level,\nEdge = faced >=2 times, Edge thickness = Times faced)",
         fontsize=12,
         fontweight="bold",
     )
@@ -679,6 +733,8 @@ def plot_spectrum_analysis(
     import matplotlib.pyplot as plt  # noqa: PLC0415
     import numpy as np  # noqa: PLC0415
 
+    _ensure_adjusted_happiness_ready(session_of_rounds)
+
     # Close any existing figures to prevent memory issues
     plt.close("all")
 
@@ -753,7 +809,7 @@ def plot_spectrum_analysis(
             else "None"
         )
         player_dominant_spectrums.append(dominant)
-        player_happiness.append(player.happiness)
+        player_happiness.append(_plot_happiness_value(player))
 
     # Group happiness by dominant spectrum
     spectrum_happiness = defaultdict(list)
@@ -776,8 +832,10 @@ def plot_spectrum_analysis(
         patch.set_facecolor(color)
         patch.set_alpha(0.7)
 
-    ax2.set_title("Happiness by Dominant Spectrum", fontsize=12, fontweight="bold")
-    ax2.set_ylabel("Happiness Score")
+    ax2.set_title(
+        "Adjusted Happiness by Dominant Spectrum", fontsize=12, fontweight="bold"
+    )
+    ax2.set_ylabel("Adjusted Happiness Score")
     ax2.tick_params(axis="x", rotation=45)
     ax2.grid(axis="y", alpha=0.3)
 

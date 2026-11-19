@@ -39,6 +39,8 @@ No user prompt, no opt-in.
 | `round_type_preferences` | list[str] | `["balanced","balanced","level","level"]` | Per-round type toggles |
 | `round_gender_preferences` | list[str] | `["open","mixed","mixed","open"]` | Per-round gender toggles |
 
+`level_gap_tol` is enforced as a hard cap in balanced rounds and attempted first in level rounds (`team_gap <= level_gap_tol`). In level rounds with gender constraints, the engine may relax gender preference first; if no pair still satisfies the cap, it keeps all games scheduled by selecting the closest-possible gap.
+
 ### `UI_DEFAULT_NOT_SAVED_KEYS` — opt-in at close
 
 Only written to `ui_accessible.json` if the user explicitly chooses "Save" in the
@@ -75,7 +77,7 @@ app. `extra_parameters.json` is the stable baseline read once at startup.
 Advanced expert knobs are nested and use script terminology to mirror call sites:
 
 - `game_optimization.games_by_level._level_sorter.sd_of_randomizer` (default `0.1`)
-- `game_optimization.games_by_level._level_sorter.round_factor` (default `1`)
+- `game_optimization.games_by_level._level_sorter.round_level_up_to` (default `0.5`; rounds each level up to the next multiple before noise, e.g. `3.26 -> 3.5`, `4.5 -> 4.5`)
 - `game_optimization.games_by_level.not_playing.level_priority_strength` (default `1`) — how strongly level rounds keep higher-level players active; `0` falls back toward the old happiness-first sit-out tie-break
 - `game_optimization.generate_all_game_combinations.max_team_combos` (default `3`)
 - `game_optimization.spectrum.Prey.opponents_mean_level_multiplier` (default `0.7`)
@@ -89,7 +91,7 @@ Advanced expert knobs are nested and use script terminology to mirror call sites
 - `happiness.penalties.gender_preference_not_satisfied.spectrum` (default `5`)
 - `happiness.penalties.gender_preference_not_satisfied.non_spectrum` (default `2`)
 - `happiness.bonuses.minority_gender.mixed` (default `1`)
-- `happiness.bonuses.above_median_level.type_level` (default `1`)
+- `happiness.bonuses.above_median_level.type_level` (default `1`, legacy: kept for backward compatibility; current level-round bonus now uses noisy placement buckets)
 - `post_processing.force_preferred_pairs_in_session.forced_games_default` (default `1`)
 - `post_processing.force_preferred_pairs_in_session.score_tolerance` (default `0.10`)
 

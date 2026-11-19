@@ -5,7 +5,7 @@ import pandas as pd
 from pandas.api.types import is_numeric_dtype
 import numpy as np
 import inspect
-from itertools import combinations
+from itertools import combinations, permutations
 from collections import defaultdict
 from math import comb
 import random
@@ -436,6 +436,10 @@ class Player:
 
         self.last_happiness_gained = 0
         self.happiness_gained_history = []
+        self.adjusted_happiness = self.happiness
+        self.adjusted_happiness_gained_history = []
+        self.unavailable_compensation_history = []
+        self.relative_happiness_adjusted = 0
 
         self.games_played = series.get("Games played", 0)
         self.teammate_history = []
@@ -477,6 +481,7 @@ class Player:
         happiness_penalty_gender_preference_not_satisfied_non_spectrum=2,
         happiness_bonus_minority_gender_mixed=1,
         happiness_bonus_above_median_level_type_level=1,
+        level_round_bonus_by_player=None,
     ):
         initial_happiness = self.happiness
 
@@ -573,17 +578,17 @@ class Player:
             if self.gender == minority_gender:
                 self.happiness += happiness_bonus_minority_gender_mixed
 
-        # Add bonus for above-median level in level-based games
-        if type_preference == "level" and player_level is not None:
-            # If level game is also mixed, check against gender-specific median
-            if gender_preference == "mixed" and gender_level_medians:
-                gender_median = gender_level_medians.get(self.gender)
-                if gender_median is not None and player_level > gender_median:
-                    self.happiness += happiness_bonus_above_median_level_type_level
-            # Otherwise check against session median
-            elif session_median is not None:
-                if player_level > session_median:
-                    self.happiness += happiness_bonus_above_median_level_type_level
+        # Level-round bonus from noisy-vs-baseline game placement.
+        if type_preference == "level":
+            level_round_bonus = 0.0
+            if isinstance(level_round_bonus_by_player, dict):
+                try:
+                    level_round_bonus = float(
+                        level_round_bonus_by_player.get(self.name, 0)
+                    )
+                except (TypeError, ValueError):
+                    level_round_bonus = 0.0
+            self.happiness += level_round_bonus
 
         self.happiness += preferred_pair_bonus
 
@@ -747,6 +752,7 @@ class GameOfFour:
         happiness_penalty_gender_preference_not_satisfied_non_spectrum=2,
         happiness_bonus_minority_gender_mixed=1,
         happiness_bonus_above_median_level_type_level=1,
+        level_round_bonus_by_player=None,
     ):
         """Update happiness for all players in the game, with penalty for repeated teammates and opponents"""
         for team in [self.team_A, self.team_B]:
@@ -833,6 +839,7 @@ class GameOfFour:
                     happiness_penalty_gender_preference_not_satisfied_non_spectrum=happiness_penalty_gender_preference_not_satisfied_non_spectrum,
                     happiness_bonus_minority_gender_mixed=happiness_bonus_minority_gender_mixed,
                     happiness_bonus_above_median_level_type_level=happiness_bonus_above_median_level_type_level,
+                    level_round_bonus_by_player=level_round_bonus_by_player,
                 )
 
 
@@ -958,6 +965,7 @@ class GamesRound:
         self.not_available = [
             player for player in self.all_players if player not in self.participants
         ]
+        self.level_round_bonus_by_player = {}
         self.create_games(seed=seed)
 
         self.not_playing = [
@@ -1034,6 +1042,23 @@ class GamesRound:
         """Resolve all config values from game_optimization and happiness_config once."""
         go = self.game_optimization or {}
         hc = self.happiness_config or {}
+        level_round_level_up_to = _cfg_get(
+            go, "games_by_level._level_sorter.round_level_up_to", None
+        )
+        if level_round_level_up_to is None:
+            legacy_round_factor = _cfg_get(
+                go, "games_by_level._level_sorter.round_factor", None
+            )
+            try:
+                legacy_round_factor = float(legacy_round_factor)
+            except (TypeError, ValueError):
+                legacy_round_factor = None
+            if legacy_round_factor is not None and legacy_round_factor > 1:
+                level_round_level_up_to = 1.0 / legacy_round_factor
+            elif legacy_round_factor is not None and legacy_round_factor <= 1:
+                level_round_level_up_to = 0.0
+            else:
+                level_round_level_up_to = 0.5
         return {
             "spectrum_prey_opponents_mean_level_multiplier": _cfg_get(
                 go, "spectrum.Prey.opponents_mean_level_multiplier", 0.7
@@ -1077,9 +1102,7 @@ class GamesRound:
                 1,
                 int(_cfg_get(go, "generate_all_game_combinations.max_team_combos", 3)),
             ),
-            "level_sorter_round_factor": _cfg_get(
-                go, "games_by_level._level_sorter.round_factor", 1
-            ),
+            "level_sorter_round_level_up_to": level_round_level_up_to,
             "level_sorter_max_noise_factor": _cfg_get(
                 go, "games_by_level._level_sorter.max_noise_factor", 0.2
             ),
@@ -1138,6 +1161,9 @@ class GamesRound:
             happiness_bonus_above_median_level_type_level=p[
                 "happiness_bonus_above_median_level_type_level"
             ],
+            level_round_bonus_by_player=getattr(
+                self, "level_round_bonus_by_player", {}
+            ),
             roster_spread_R=getattr(self, "roster_spread_R", None),
         )
 
@@ -1311,6 +1337,87 @@ class GamesRound:
                 bench_counts[player.name] += 1
         return bench_counts, available_counts
 
+    def _compute_level_round_bonus_by_player(self):
+        """Compute per-player bonus from noisy-vs-baseline game placement."""
+        if self.type_preference != "level":
+            return {}
+
+        players_per_game = self.players_per_team * self.teams_per_game
+        if players_per_game <= 0:
+            return {}
+
+        actual_groups = []
+        for game in self.games:
+            players_in_game = list(game.team_A.players) + list(game.team_B.players)
+            if len(players_in_game) == players_per_game:
+                actual_groups.append(players_in_game)
+
+        playing_players = [player for group in actual_groups for player in group]
+        if not playing_players:
+            return {}
+
+        unique_players = []
+        seen_ids = set()
+        for player in playing_players:
+            if id(player) in seen_ids:
+                continue
+            seen_ids.add(id(player))
+            unique_players.append(player)
+
+        baseline_sorted = sorted(
+            unique_players,
+            key=lambda player: (-float(player.level), str(player.name)),
+        )
+
+        baseline_game_idx = {}
+        for idx, player in enumerate(baseline_sorted):
+            baseline_game_idx[player.name] = idx // players_per_game
+
+        game_strength = []
+        for game_idx, players_in_game in enumerate(actual_groups):
+            if players_in_game:
+                avg_level = float(
+                    np.mean([float(player.level) for player in players_in_game])
+                )
+            else:
+                avg_level = float("-inf")
+            game_strength.append((game_idx, avg_level))
+        game_strength.sort(key=lambda item: item[1], reverse=True)
+        game_rank_by_idx = {
+            game_idx: rank for rank, (game_idx, _avg) in enumerate(game_strength)
+        }
+
+        actual_game_rank = {}
+        for game_idx, players_in_game in enumerate(actual_groups):
+            for player in players_in_game:
+                actual_game_rank[player.name] = game_rank_by_idx.get(game_idx, game_idx)
+
+        tied_levels = defaultdict(set)
+        for player in baseline_sorted:
+            tied_levels[float(player.level)].add(baseline_game_idx[player.name])
+        ambiguous_levels = {
+            level for level, game_idxs in tied_levels.items() if len(game_idxs) > 1
+        }
+
+        bonuses = {}
+        for player in unique_players:
+            base_idx = baseline_game_idx.get(player.name)
+            curr_rank = actual_game_rank.get(player.name)
+            if base_idx is None or curr_rank is None:
+                bonuses[player.name] = 1.0
+                continue
+            if float(player.level) in ambiguous_levels:
+                bonuses[player.name] = 1.0
+                continue
+            if curr_rank < base_idx:
+                bonuses[player.name] = 3.0
+            elif curr_rank == base_idx:
+                bonuses[player.name] = 1.0
+            else:
+                bonuses[player.name] = 0.0
+
+        return bonuses
+
     def create_games(self, seed=None):
 
         ####removing players amongst the ones that had played the most##########
@@ -1387,6 +1494,7 @@ class GamesRound:
         else:
             preference_type = self.type_preference
             kwargs = {}
+        self.level_round_bonus_by_player = {}
         if preference_type == "balanced":
 
             # Create all games together optimizing global happiness score
@@ -1694,16 +1802,75 @@ class GamesRound:
         # Pre-allocate groups
         groups = []
 
-        # Create balanced groups for mixed games
-        for i in range(max_mixed_games):
-            # Take 2 males and 2 females for each mixed game
-            group = [
-                male_players[i * 2],
-                male_players[i * 2 + 1],
-                female_players[i * 2],
-                female_players[i * 2 + 1],
+        def _min_team_gap(players_in_group):
+            best = float("inf")
+            for team1_players in combinations(players_in_group, self.players_per_team):
+                team2_players = [
+                    player for player in players_in_group if player not in team1_players
+                ]
+                if len(team2_players) != self.players_per_team:
+                    continue
+                team1 = TeamOfTwo(*team1_players)
+                team2 = TeamOfTwo(*team2_players)
+                best = min(best, abs(team1.mean_level - team2.mean_level))
+            return best
+
+        # Build mixed groups (2M + 2F) and, for level rounds, optimize pairings
+        # to minimize level-gap violations before team pairing.
+        if max_mixed_games > 0:
+            male_pairs = [
+                [male_players[i * 2], male_players[i * 2 + 1]]
+                for i in range(max_mixed_games)
             ]
-            groups.append(group)
+
+            female_seq_pairs = [
+                [female_players[i * 2], female_players[i * 2 + 1]]
+                for i in range(max_mixed_games)
+            ]
+            female_balanced_pairs = [
+                [
+                    female_players[i],
+                    female_players[(max_mixed_games * 2 - 1) - i],
+                ]
+                for i in range(max_mixed_games)
+            ]
+
+            female_pair_sets = [female_seq_pairs]
+            if female_balanced_pairs != female_seq_pairs:
+                female_pair_sets.append(female_balanced_pairs)
+
+            best_groups = None
+            best_score = None
+            tol = float(self.level_gap_tol)
+            can_permute = max_mixed_games <= 7
+
+            for female_pairs in female_pair_sets:
+                if can_permute:
+                    assignments = permutations(range(max_mixed_games))
+                else:
+                    assignments = [tuple(range(max_mixed_games))]
+
+                for assignment in assignments:
+                    trial_groups = []
+                    for i in range(max_mixed_games):
+                        trial_groups.append(
+                            male_pairs[i] + female_pairs[assignment[i]]
+                        )
+
+                    min_gaps = [_min_team_gap(group) for group in trial_groups]
+                    violations = [max(0.0, gap - tol) for gap in min_gaps]
+                    score = (
+                        sum(1 for overflow in violations if overflow > 0),
+                        round(max(violations) if violations else 0.0, 9),
+                        round(sum(violations), 9),
+                        round(sum(min_gaps), 9),
+                    )
+                    if best_score is None or score < best_score:
+                        best_score = score
+                        best_groups = trial_groups
+
+            if best_groups:
+                groups.extend(best_groups)
 
         # Collect remaining players, sorted by level so highest-level group forms first
         remaining_players = sorted(
@@ -1753,16 +1920,16 @@ class GamesRound:
         return filtered_pairs
 
     def _level_sorter(
-        self, player, round_factor=None, max_noise_factor=None, seed=None
+        self, player, round_level_up_to=None, max_noise_factor=None, seed=None
     ):
-        if round_factor is None:
-            round_factor = self._params["level_sorter_round_factor"]
+        if round_level_up_to is None:
+            round_level_up_to = self._params["level_sorter_round_level_up_to"]
         try:
-            round_factor = float(round_factor)
+            round_level_up_to = float(round_level_up_to)
         except (TypeError, ValueError):
-            round_factor = 1.0
-        if round_factor == 0:
-            round_factor = 1.0
+            round_level_up_to = 0.5
+        if round_level_up_to < 0:
+            round_level_up_to = abs(round_level_up_to)
         if max_noise_factor is None:
             max_noise_factor = self._params["level_sorter_max_noise_factor"]
         try:
@@ -1770,10 +1937,13 @@ class GamesRound:
         except (TypeError, ValueError):
             max_noise_factor = 0.2
         max_noise = self.session_median_level * max_noise_factor
-        noisy_level = (
-            round(player.level * round_factor) / round_factor
-            + self._unit_level_noise(player, seed) * max_noise
-        )
+        if round_level_up_to == 0:
+            base_level = float(player.level)
+        else:
+            base_level = float(
+                np.ceil(float(player.level) / round_level_up_to) * round_level_up_to
+            )
+        noisy_level = base_level + self._unit_level_noise(player, seed) * max_noise
         return (noisy_level, -player.happiness)
 
     def _unit_level_noise(self, player, seed):
@@ -1867,7 +2037,6 @@ class GamesRound:
             ]
 
         for game_num, players_in_game in enumerate(all_players_in_each_game):
-            start_idx = game_num * self.players_per_team * self.teams_per_game
             iteration_start_idx = len(iterations_with_scores)
 
             if alternate:
@@ -1903,62 +2072,103 @@ class GamesRound:
                         (team1, team2, level_diff)
                     )
 
-            # Sort by level difference (for fallback)
+            # Sort by level difference (best first)
             possible_team_pairs_with_level_diff.sort(key=lambda x: x[2])
 
-            # Analyze gender feasibility and filter if needed
-            can_be_mixed, gender_counts, reason = self._analyze_gender_feasibility(
-                players_in_game, self.gender_preference
-            )
-
-            # Filter pairs by gender preference (if applicable)
-            filtered_pairs = self._filter_team_pairs_by_gender_preference(
-                possible_team_pairs_with_level_diff, self.gender_preference
-            )
-
-            # Log warning if mixed preference but cannot be satisfied
-            # if self.gender_preference == "mixed" and not can_be_mixed:
-            #     print(
-            #         f"⚠️  Game {game_num + 1}: Gender imbalance - cannot make mixed teams (M:{gender_counts['male']}, F:{gender_counts['female']})"
-            #     )
+            # Hard level-gap cap for level rounds.
+            level_capped_pairs = [
+                (team1, team2, level_diff)
+                for team1, team2, level_diff in possible_team_pairs_with_level_diff
+                if level_diff <= self.level_gap_tol
+            ]
 
             # Store all possible team arrangements as iterations
             for team1, team2, level_diff in possible_team_pairs_with_level_diff:
+                if self.gender_preference in ("mixed", "same"):
+                    meets_gender_preference = bool(
+                        self._filter_team_pairs_by_gender_preference(
+                            [(team1, team2, level_diff)],
+                            self.gender_preference,
+                        )
+                    )
+                else:
+                    meets_gender_preference = True
                 iterations_with_scores.append(
                     {
                         "teams": (team1, team2),
                         "level_diff": level_diff,
+                        "meets_level_tolerance": level_diff <= self.level_gap_tol,
+                        "meets_gender_preference": meets_gender_preference,
                         "game_num": game_num,
+                        "pass_num": None,
+                        "gender_enforced": None,
                         "selected": False,
                     }
                 )
 
-            # Pick the first pair matching gender preference AND not in previous_teams.
+            enforce_gender_preference = self.gender_preference in ("mixed", "same")
+            selection_passes = []
+            if enforce_gender_preference:
+                strict_gender_pairs = self._filter_team_pairs_by_gender_preference(
+                    level_capped_pairs, self.gender_preference
+                )
+                selection_passes.append((0, True, strict_gender_pairs))
+                selection_passes.append((1, False, level_capped_pairs))
+                strict_gender_all_pairs = self._filter_team_pairs_by_gender_preference(
+                    possible_team_pairs_with_level_diff, self.gender_preference
+                )
+                selection_passes.append((2, True, strict_gender_all_pairs))
+                selection_passes.append((3, False, possible_team_pairs_with_level_diff))
+            else:
+                selection_passes.append((0, False, level_capped_pairs))
+                selection_passes.append((3, False, possible_team_pairs_with_level_diff))
+
+            team1_obj = None
+            team2_obj = None
+            selected_pass_num = None
+            selected_gender_enforced = None
             found = False
 
-            # Use filtered pairs if any exist, otherwise fall back to all pairs
-            pairs_to_check = (
-                filtered_pairs
-                if filtered_pairs
-                else possible_team_pairs_with_level_diff
-            )
+            for pass_num, gender_enforced, pairs_to_check in selection_passes:
+                if not pairs_to_check:
+                    continue
 
-            for team1, team2, _ in pairs_to_check:
-                if (
-                    team1.players_frozenset not in self.previous_team_frozensets
-                    and team2.players_frozenset not in self.previous_team_frozensets
-                ):
-                    team1_obj, team2_obj = team1, team2
+                for team1, team2, _ in pairs_to_check:
+                    if (
+                        team1.players_frozenset not in self.previous_team_frozensets
+                        and team2.players_frozenset
+                        not in self.previous_team_frozensets
+                    ):
+                        team1_obj, team2_obj = team1, team2
+                        selected_pass_num = pass_num
+                        selected_gender_enforced = gender_enforced
+                        found = True
+                        break
+
+                if not found:
+                    team1_obj, team2_obj, _ = pairs_to_check[0]
+                    selected_pass_num = pass_num
+                    selected_gender_enforced = gender_enforced
                     found = True
+
+                if found:
                     break
 
-            # Final fallback: use first pair from best-effort list
-            if not found:
-                team1_obj, team2_obj, _ = (
-                    pairs_to_check[0]
-                    if pairs_to_check
-                    else possible_team_pairs_with_level_diff[0]
+            if found and enforce_gender_preference and selected_pass_num == 1:
+                print(
+                    f"Round level game {game_num + 1}: relaxed gender preference to "
+                    f"preserve level_gap_tol={self.level_gap_tol}."
                 )
+            if found and selected_pass_num in (2, 3):
+                selected_level_gap = abs(team1_obj.mean_level - team2_obj.mean_level)
+                print(
+                    f"Round level game {game_num + 1}: no team pairing satisfies "
+                    f"level_gap_tol={self.level_gap_tol}; using closest gap "
+                    f"{selected_level_gap:.2f}."
+                )
+
+            if not found or team1_obj is None or team2_obj is None:
+                continue
             team1_players = list(team1_obj.players)
             team2_players = list(team2_obj.players)
 
@@ -1980,6 +2190,8 @@ class GamesRound:
                         (iter_team1.players_frozenset, iter_team2.players_frozenset)
                     )
                     if iter_pair_key == selected_pair_key:
+                        iteration_data["pass_num"] = selected_pass_num
+                        iteration_data["gender_enforced"] = selected_gender_enforced
                         iteration_data["selected"] = True
                         break
 
@@ -1994,14 +2206,14 @@ class GamesRound:
                     preferred_pair_allowances=self.preferred_pair_allowances,
                 )
                 self.games.append(game)
-                game.update_players_happiness(
-                    **self._happiness_update_kwargs(
-                        seed, self.level_gap_tol, self.spectrum
-                    )
-                )
 
         # Store all iterations
         self.iterations = iterations_with_scores
+        self.level_round_bonus_by_player = self._compute_level_round_bonus_by_player()
+        for game in self.games:
+            game.update_players_happiness(
+                **self._happiness_update_kwargs(seed, self.level_gap_tol, self.spectrum)
+            )
 
     def find_player_position(self, player):
         """Find where a player is located in this round"""
@@ -2107,6 +2319,13 @@ class GamesRound:
                 for player in game.participants:
                     if player.name in happiness_before_this_round:
                         player.happiness = happiness_before_this_round[player.name]
+
+        if self.type_preference == "level":
+            self.level_round_bonus_by_player = (
+                self._compute_level_round_bonus_by_player()
+            )
+        else:
+            self.level_round_bonus_by_player = {}
 
         # Update team references in games after swaps
         for game in self.games:
@@ -2682,11 +2901,65 @@ class SessionOfRounds:
 
         if self.rounds_reordering is not None:
             self.reorder_rounds(self.rounds_reordering)
+        self._recalculate_adjusted_happiness_statistics()
         self.least_happy_players = sorted(self.players, key=lambda p: p.happiness)[:3]
 
         self.happiest_players = sorted(
             self.players, key=lambda p: p.happiness, reverse=True
         )[:3]
+
+    def _recalculate_adjusted_happiness_statistics(self):
+        """Compute adjusted happiness with unavailable-round compensation."""
+        num_rounds = len(getattr(self, "rounds", []))
+        self.round_played_mean_happiness_gain = [0.0] * num_rounds
+
+        for player in self.players:
+            player.adjusted_happiness = 0.0
+            player.adjusted_happiness_gained_history = [0.0] * num_rounds
+            player.unavailable_compensation_history = [0.0] * num_rounds
+
+        for round_idx, round_obj in enumerate(self.rounds):
+            played_gains = []
+            for player in self.players:
+                if round_idx < len(player.happiness_gained_history):
+                    gain = player.happiness_gained_history[round_idx]
+                    if gain is not None:
+                        played_gains.append(float(gain))
+            played_mean_gain = float(np.mean(played_gains)) if played_gains else 0.0
+            self.round_played_mean_happiness_gain[round_idx] = played_mean_gain
+
+            unavailable_names = {
+                player.name for player in getattr(round_obj, "not_available", [])
+            }
+            for player in self.players:
+                true_gain = 0.0
+                if round_idx < len(player.happiness_gained_history):
+                    gain = player.happiness_gained_history[round_idx]
+                    if gain is not None:
+                        true_gain = float(gain)
+
+                compensation = played_mean_gain if player.name in unavailable_names else 0
+                player.unavailable_compensation_history[round_idx] = compensation
+                adjusted_gain = true_gain + compensation
+                player.adjusted_happiness_gained_history[round_idx] = adjusted_gain
+                player.adjusted_happiness += adjusted_gain
+
+        adjusted_values = [player.adjusted_happiness for player in self.players]
+        self.mean_happiness_adjusted = np.mean(adjusted_values)
+        self.std_happiness_adjusted = np.std(adjusted_values)
+        self.max_and_min_happiness_adjusted = (
+            np.max(adjusted_values),
+            np.min(adjusted_values),
+        )
+        self.max_happiness_difference_adjusted = (
+            self.max_and_min_happiness_adjusted[0]
+            - self.max_and_min_happiness_adjusted[1]
+        )
+
+        for player in self.players:
+            player.relative_happiness_adjusted = (
+                player.adjusted_happiness - self.mean_happiness_adjusted
+            )
 
     # %%
     ################################################################################
@@ -3580,6 +3853,7 @@ class SessionOfRounds:
         sync_session_games_played(self)
         self.mean_happiness = np.mean([player.happiness for player in self.players])
         self.std_happiness = np.std([player.happiness for player in self.players])
+        self._recalculate_adjusted_happiness_statistics()
 
         # Also update relative happiness for each player
         for player in self.players:

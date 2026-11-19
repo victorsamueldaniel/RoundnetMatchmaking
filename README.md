@@ -4,8 +4,8 @@ Roundnet Matchmaking builds balanced roundnet sessions: several rounds of 2 vs 2
 every player gets a fair share of games, partners and opponents, based on their level, gender and
 spectrum preferences.
 
-Version 2.1.1 is the current release: desktop and web share the same Python engine, with
-compact JSON session history that tracks both editor swaps and games round reorders.
+Version 2.2.1 is the current release: desktop and web share the same Python engine, with
+fairer adjusted happiness for partial participation and more reliable level-round matchmaking.
 
 The project ships two front ends on top of the same Python engine (`core/`):
 
@@ -29,12 +29,13 @@ The project ships two front ends on top of the same Python engine (`core/`):
 - Charts: happiness overview, spectrum analysis, team analysis (partnership and opponent networks).
 - Centralized gameplay configuration (`core/gameplay_config.py`) keeps spectrum names/defaults and trigger logic consistent across engine, web, and desktop UI.
 
-## Release highlights in 2.1.1
+## Release highlights in 2.2.1
 
-- Compact `editor_and_games_history` in JSON session files with mixed operation replay (`player_swaps` + `round_reorder`).
-- Restore/reapply semantics improved: rewind keeps forward history, and reapply rewrites the branch deterministically.
-- Spectrum/gameplay parameters centralized under `core/gameplay_config.py` and reused across core, UI, loader, breakdown, and web analysis.
-- Existing web and desktop capabilities remain covered (generation, editing, reordering, exports, charts, deployment support).
+- Unavailable players receive fair adjusted-happiness compensation based on the mean gain of players who played that round.
+- Desktop and web charts and scoring consistently show adjusted happiness for partial-participation sessions.
+- Level rounds enforce level-gap limits, relax gender constraints only when necessary, and use the closest possible pairing as fallback.
+- Level sorting and noisy-placement bonuses are configurable and now have detailed per-player breakdown data.
+- Web session reload restores unavailable-player generation rows and preserves legacy-session compatibility.
 
 ## Player file format
 

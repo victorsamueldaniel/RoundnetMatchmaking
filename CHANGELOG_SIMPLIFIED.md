@@ -1,3 +1,17 @@
+# Version 2.2.1 — November 19, 2026
+## What's new?
+- **Fairer partial-participation scoring**: players who were unavailable receive a compensated adjusted happiness score based on the round's average gain for players who played.
+- **Clearer level-round bonuses**: noisy placement is now translated into `+3` for promotion, `+1` for an ambiguous/unchanged placement, and `0` for demotion.
+- **Better level sorting**: levels can be rounded up to a configured step (for example, `3.26` to `3.5`) before seeded noise is applied.
+- **Consistent desktop and web reports**: charts, session summaries, scoring, and happiness breakdowns now use adjusted happiness where applicable.
+
+## Behavior updates
+- Balanced and feasible level games respect the configured level-gap tolerance as a hard limit.
+- Mixed-gender level rounds relax gender matching when needed but continue to protect the level-gap limit.
+- If no pairing satisfies the gap limit, the engine schedules the closest valid pairing rather than losing the game.
+- Reloading web sessions restores unavailable-player matrix values even when the JSON document does not contain an explicit availability matrix.
+- Legacy sessions automatically rebuild adjusted-happiness fields when viewed or plotted.
+
 # Version 2.1.1 — November 11, 2026
 ## What's new?
 - **JSON session history is now compact and complete**: session files store editor + games applies in one ordered timeline (`editor_and_games_history`) so score-history buttons persist after reload.

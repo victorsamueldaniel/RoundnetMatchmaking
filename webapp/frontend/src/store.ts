@@ -540,12 +540,26 @@ export const useStore = create<State>()(
             : {}
           const generationAvailability: GenerationAvailability = Object.fromEntries(
             selectedIds.map((playerId) => {
-              const row = availabilityFromDocument[playerId]
+              let row = availabilityFromDocument[playerId]
+              if (!Array.isArray(row)) row = Array.from({ length: roundCount }, () => true)
               const normalized = Array.isArray(row) ? row.slice(0, roundCount).map(Boolean) : []
               while (normalized.length < roundCount) normalized.push(true)
+              document.rounds?.forEach((round, roundIndex) => {
+                if (roundIndex >= roundCount) return
+                const unavailable = round.not_available?.some((p: any) =>
+                  typeof p === 'string' ? p === playerId : p?.name === playerId
+                )
+                if (unavailable) normalized[roundIndex] = false
+              })
               return [playerId, normalized]
             }),
           )
+          const generationMatrixRows = selectedIds
+            .filter((playerId) => {
+              const row = generationAvailability[playerId]
+              return Array.isArray(row) && row.some((isAvailable) => !isAvailable)
+            })
+            .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
           const nextConsole = logs.length
             ? s.consoleText + '\n' + new Date().toISOString() + ' - Session load:\n' + logs.join('\n') + '\n'
             : s.consoleText
@@ -583,6 +597,7 @@ export const useStore = create<State>()(
             femaleShift,
             extraParameters: normalizeSessionExtraParameters(params.extra_parameters, s.extraDefaults ?? s.extraParameters),
             generationAvailability,
+            generationMatrixRows,
             document: withEditorHistory(currentHistoryDocument, history, historyOperations, historyCurrentIndex),
             view,
             history,

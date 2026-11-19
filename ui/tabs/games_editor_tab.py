@@ -1790,9 +1790,6 @@ class GamesEditorTabMixin:
             p.get("happiness_penalty_gender_preference_not_satisfied_non_spectrum", 2)
         )
         minority_bonus_val = float(p.get("happiness_bonus_minority_gender_mixed", 1))
-        above_median_bonus_val = float(
-            p.get("happiness_bonus_above_median_level_type_level", 1)
-        )
 
         # -- Is this round's happiness pending (swap not yet applied)? --
         round_has_pending = any(
@@ -1916,8 +1913,6 @@ class GamesEditorTabMixin:
         gender_preference = getattr(game, "gender_preference", None)
         type_preference = getattr(game, "type_preference", None)
         minority_gender = getattr(game_round, "minority_gender", None)
-        gender_level_medians = getattr(game_round, "gender_level_medians", {})
-        session_median = getattr(game_round, "session_median_level", None)
 
         gender_penalty = 0.0
         if not is_gender_sat:
@@ -1932,13 +1927,11 @@ class GamesEditorTabMixin:
 
         above_median_bonus = 0.0
         if type_preference == "level":
-            if gender_preference == "mixed" and gender_level_medians:
-                gender_median = gender_level_medians.get(player.gender)
-                if gender_median is not None and player.level > gender_median:
-                    above_median_bonus = above_median_bonus_val
-            elif session_median is not None:
-                if player.level > session_median:
-                    above_median_bonus = above_median_bonus_val
+            level_bonus_map = getattr(game_round, "level_round_bonus_by_player", {})
+            try:
+                above_median_bonus = float(level_bonus_map.get(player.name, 0))
+            except (TypeError, ValueError):
+                above_median_bonus = 0.0
 
         # -- Pair bonus (from committed _pair_happiness_per_round) --
         pair_bonus = 0.0

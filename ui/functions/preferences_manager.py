@@ -74,7 +74,7 @@ _EXTRA_DEFAULTS: dict = {
         "games_by_level": {
             "_level_sorter": {
                 "max_noise_factor": 0.1,
-                "round_factor": 1,
+                "round_level_up_to": 0.5,
             },
             "not_playing": {
                 "level_priority_strength": 1,

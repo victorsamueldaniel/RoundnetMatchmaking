@@ -1,6 +1,31 @@
 # Changelog
 All notable changes to this project are documented in this file.
 
+## [2.2.1] - 2026-11-19
+### Added
+- Adjusted happiness compensation for players marked unavailable in a round. The round's mean happiness gain for players who actually played is applied as compensation only to unavailable players, producing separate raw and adjusted happiness histories and statistics.
+- Explicit noisy-placement bonuses for level rounds: promoted players receive `+3`, ambiguous/straight-through placements receive `+1`, and demoted players receive `0`.
+- Level-round sorting support for `round_level_up_to`, which rounds player levels up to a configured step before adding seeded noise.
+- Selection metadata for level-round pairings (`meets_level_tolerance`, `meets_gender_preference`, `pass_num`, `gender_enforced`, and `selected`) for clearer diagnostics and tests.
+
+### Changed
+- Raw happiness remains the engine's per-event score, while adjusted happiness is now used consistently for session scoring, least-happy selection, charts, editor display, and web analysis.
+- Desktop and web happiness charts now show adjusted happiness labels and cumulative adjusted happiness progression.
+- Level-round pairing selection now handles gender constraints and level-gap tolerance in ordered passes.
+- The web session loader now derives and restores the generation availability matrix from session JSON, including `not_available` rows.
+- Legacy sessions are recalculated lazily before adjusted-happiness reporting or plotting.
+
+### Fixed
+- `level_gap_tol` is enforced as a hard cap for balanced and feasible level-round games.
+- Level rounds with a mixed-gender constraint now relax gender preference first, while preserving the level-gap cap.
+- Level rounds with no pairing under the configured gap now remain schedulable and select the closest possible team gap instead of dropping the game.
+- Female-bucket preallocation and level sorting are more stable for mixed-gender level rounds.
+- Level-round happiness breakdowns and pending-swap previews now use the actual per-player noisy-placement bonus instead of the old median-level approximation.
+- Session statistics refresh now updates both raw and adjusted happiness values after swaps, reordering, preferred-pair updates, and reloads.
+
+### Tests
+- Added regression coverage for unavailable-player compensation, adjusted-happiness plotting, legacy-session recalculation, level-gap caps, gender relaxation, closest-gap fallback, mixed-gender preallocation, and level-bonus mapping.
+
 ## [2.1.1] - 2026-11-11
 ### Added
 - Compact `editor_and_games_history` persistence in JSON sessions, storing ordered apply operations (`player_swaps` and `round_reorder`) so score-history chips survive save/load on both desktop and web.

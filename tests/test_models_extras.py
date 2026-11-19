@@ -7,7 +7,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+from types import SimpleNamespace
 
+from core.charts import plot_happiness_charts
 from core.models import (
     GameOfFour,
     GamesRound,
@@ -225,6 +227,108 @@ def test_gender_preference_none_always_satisfied():
 
 
 # ---------------------------------------------------------------------------
+# GamesRound level bonus mapping
+# ---------------------------------------------------------------------------
+
+
+def _level_round(players):
+    return GamesRound(
+        list_of_players=players,
+        amount_of_games=2,
+        players_per_team=2,
+        type_preference="level",
+        gender_preference="open",
+        level_gap_tol=2.0,
+        num_iter=1,
+        spectrum=False,
+        seed=0,
+    )
+
+
+def test_level_round_bonus_mapping_promoted_same_lower():
+    players = [
+        _player("P8", 0.0, level=8.0),
+        _player("P7", 0.0, level=7.0),
+        _player("P6", 0.0, level=6.0),
+        _player("P5", 0.0, level=5.0),
+        _player("P4", 0.0, level=4.0),
+        _player("P3", 0.0, level=3.0),
+        _player("P2", 0.0, level=2.0),
+        _player("P1", 0.0, level=1.0),
+    ]
+    round_obj = _level_round(players)
+
+    round_obj.games = [
+        GameOfFour(_team(players[0], players[1]), _team(players[2], players[4])),
+        GameOfFour(_team(players[3], players[5]), _team(players[6], players[7])),
+    ]
+
+    bonuses = round_obj._compute_level_round_bonus_by_player()
+    assert bonuses["P4"] == 3.0
+    assert bonuses["P5"] == 0.0
+    assert bonuses["P8"] == 1.0
+    assert bonuses["P1"] == 1.0
+
+
+def test_level_round_bonus_mapping_uses_ambiguous_tie_fallback():
+    players = [
+        _player("A", 0.0, level=6.0),
+        _player("B", 0.0, level=5.0),
+        _player("C", 0.0, level=4.0),
+        _player("D", 0.0, level=3.0),
+        _player("E", 0.0, level=3.0),
+        _player("F", 0.0, level=2.0),
+        _player("G", 0.0, level=1.0),
+        _player("H", 0.0, level=0.5),
+    ]
+    round_obj = _level_round(players)
+
+    round_obj.games = [
+        GameOfFour(_team(players[0], players[1]), _team(players[4], players[5])),
+        GameOfFour(_team(players[2], players[3]), _team(players[6], players[7])),
+    ]
+
+    bonuses = round_obj._compute_level_round_bonus_by_player()
+    assert bonuses["D"] == 1.0
+    assert bonuses["E"] == 1.0
+    assert bonuses["F"] == 3.0
+
+
+def test_level_sorter_rounds_up_to_step_when_configured():
+    players = [
+        _player("L45", 0.0, level=4.5),
+        _player("L40", 0.0, level=4.0),
+        _player("L375", 0.0, level=3.75),
+    ]
+    round_obj = GamesRound(
+        list_of_players=players,
+        amount_of_games=1,
+        players_per_team=2,
+        type_preference="level",
+        gender_preference="open",
+        level_gap_tol=1.0,
+        num_iter=1,
+        spectrum=False,
+        seed=0,
+    )
+
+    k45 = round_obj._level_sorter(
+        players[0], round_level_up_to=0.5, max_noise_factor=0, seed=0
+    )[0]
+    k40 = round_obj._level_sorter(
+        players[1], round_level_up_to=0.5, max_noise_factor=0, seed=0
+    )[0]
+    k375 = round_obj._level_sorter(
+        players[2], round_level_up_to=0.5, max_noise_factor=0, seed=0
+    )[0]
+
+    assert k45 == pytest.approx(4.5)
+    assert k40 == pytest.approx(4.0)
+    assert k375 == pytest.approx(4.0)
+    assert k45 > k40
+
+
+# ---------------------------------------------------------------------------
 # SessionOfRounds.reorder_rounds
 # ---------------------------------------------------------------------------
 
@@ -262,3 +366,100 @@ def test_reorder_rounds_preserves_player_history_length(players_8):
         assert (
             len(p.spec_chosen_history) == hist_len_before[p.name]
         ), f"Player {p.name} spec_chosen_history length changed after reorder"
+
+
+def test_adjusted_happiness_compensates_unavailable_only():
+    players = [_player(f"P{i}", 0.0, level=2.0 + i * 0.1) for i in range(6)]
+    availability = {player.name: [True] for player in players}
+    availability["P0"] = [False]
+
+    session = SessionOfRounds(
+        list_of_players=players,
+        amount_of_rounds=1,
+        player_round_availability=availability,
+        games_per_round_each_round=[1],
+        type_preferences=["balanced"],
+        gender_preferences=["open"],
+        level_gap_tol=3.0,
+        num_iter=20,
+        spectrum=False,
+        seed=4,
+        prioritize_level_rounds=False,
+    )
+
+    round_obj = session.rounds[0]
+    unavailable = next(player for player in session.players if player.name == "P0")
+    benched = round_obj.not_playing[0]
+
+    expected_round_mean = session.round_played_mean_happiness_gain[0]
+    assert unavailable.unavailable_compensation_history[0] == pytest.approx(
+        expected_round_mean
+    )
+    assert unavailable.adjusted_happiness == pytest.approx(
+        unavailable.happiness + expected_round_mean
+    )
+    assert benched.unavailable_compensation_history[0] == pytest.approx(0.0)
+    assert benched.adjusted_happiness == pytest.approx(benched.happiness)
+
+
+def test_happiness_plots_use_adjusted_happiness_values(tmp_path):
+    players = [
+        _player("A", 1.0),
+        _player("B", 2.0),
+        _player("C", 3.0),
+        _player("D", 4.0),
+    ]
+    adjusted_values = [10.0, 20.0, 30.0, 40.0]
+    for player, adjusted in zip(players, adjusted_values):
+        player.adjusted_happiness = adjusted
+        player.adjusted_happiness_gained_history = [adjusted]
+        player.games_played = 1
+
+    dummy_round = SimpleNamespace(games=[])
+    session = SimpleNamespace(players=players, rounds=[dummy_round])
+
+    fig = plot_happiness_charts(session, save_png=True, png_dir=str(tmp_path))
+    ax_distribution = fig.axes[0]
+    ax_scatter = fig.axes[1]
+
+    assert "Adjusted Happiness Distribution" in ax_distribution.get_title()
+    y_values = ax_scatter.collections[0].get_offsets()[:, 1]
+    assert list(y_values) == pytest.approx(adjusted_values)
+
+
+def test_happiness_plots_recompute_adjusted_for_legacy_sessions(tmp_path):
+    players = [_player(f"P{i}", 0.0, level=2.0 + i * 0.1) for i in range(6)]
+    availability = {player.name: [True] for player in players}
+    availability["P0"] = [False]
+
+    session = SessionOfRounds(
+        list_of_players=players,
+        amount_of_rounds=1,
+        player_round_availability=availability,
+        games_per_round_each_round=[1],
+        type_preferences=["balanced"],
+        gender_preferences=["open"],
+        level_gap_tol=3.0,
+        num_iter=20,
+        spectrum=False,
+        seed=4,
+        prioritize_level_rounds=False,
+    )
+
+    if hasattr(session, "mean_happiness_adjusted"):
+        delattr(session, "mean_happiness_adjusted")
+    for player in session.players:
+        if hasattr(player, "adjusted_happiness"):
+            delattr(player, "adjusted_happiness")
+        if hasattr(player, "adjusted_happiness_gained_history"):
+            delattr(player, "adjusted_happiness_gained_history")
+        if hasattr(player, "unavailable_compensation_history"):
+            delattr(player, "unavailable_compensation_history")
+
+    fig = plot_happiness_charts(session, save_png=True, png_dir=str(tmp_path))
+    ax_scatter = fig.axes[1]
+    plotted_y = list(ax_scatter.collections[0].get_offsets()[:, 1])
+    adjusted_y = [player.adjusted_happiness for player in session.players]
+
+    assert hasattr(session, "mean_happiness_adjusted")
+    assert plotted_y == pytest.approx(adjusted_y)

@@ -159,20 +159,13 @@ def round_breakdown(round_obj, round_idx):
                     )
 
                 if round_obj.type_preference == "level":
-                    medians = round_obj.gender_level_medians or {}
-                    if round_obj.gender_preference == "mixed" and medians:
-                        reference = medians.get(player.gender)
-                    else:
-                        reference = round_obj.session_median_level
-                    if reference is not None and player.level > reference:
-                        terms.append(
-                            (
-                                "level_bonus",
-                                float(
-                                    p["happiness_bonus_above_median_level_type_level"]
-                                ),
-                            )
-                        )
+                    level_bonus_map = getattr(round_obj, "level_round_bonus_by_player", {})
+                    try:
+                        level_bonus = float(level_bonus_map.get(player.name, 0))
+                    except (TypeError, ValueError):
+                        level_bonus = 0.0
+                    if level_bonus:
+                        terms.append(("level_bonus", level_bonus))
 
                 out[player.name] = {
                     "terms": {k: v for k, v in terms},

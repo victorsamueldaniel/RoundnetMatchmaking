@@ -6,6 +6,7 @@ a matplotlib figure so the browser can draw interactive charts.
 
 import math
 from collections import defaultdict
+from types import SimpleNamespace
 
 import networkx as nx
 import numpy as np
@@ -18,19 +19,65 @@ def _f(value):
     return None if value is None else float(value)
 
 
+def _ensure_adjusted_ready(session):
+    players = getattr(session, "players", [])
+    rounds = getattr(session, "rounds", [])
+    expected_rounds = len(rounds)
+    needs_recompute = not hasattr(session, "mean_happiness_adjusted")
+
+    if not needs_recompute:
+        for player in players:
+            if not hasattr(player, "adjusted_happiness"):
+                needs_recompute = True
+                break
+            history = getattr(player, "adjusted_happiness_gained_history", None)
+            if history is None or len(history) != expected_rounds:
+                needs_recompute = True
+                break
+
+    if needs_recompute and hasattr(session, "recalculate_session_statistics"):
+        session.recalculate_session_statistics()
+
+
+def _happiness_value(player):
+    return float(getattr(player, "adjusted_happiness", player.happiness))
+
+
+def _happiness_gain(player, round_idx):
+    adjusted_history = getattr(player, "adjusted_happiness_gained_history", None)
+    if adjusted_history is not None and round_idx < len(adjusted_history):
+        return float(adjusted_history[round_idx])
+
+    history = getattr(player, "happiness_gained_history", [])
+    if round_idx < len(history):
+        gain = history[round_idx]
+        return 0.0 if gain is None else float(gain)
+    return 0.0
+
+
+def _players_for_adjusted_scoring(players):
+    out = []
+    for player in players:
+        proxy = SimpleNamespace(**player.__dict__)
+        proxy.happiness = _happiness_value(player)
+        out.append(proxy)
+    return out
+
+
 def happiness_overview(session):
+    _ensure_adjusted_ready(session)
     players = session.players
-    happiness = [float(p.happiness) for p in players]
+    happiness = [_happiness_value(p) for p in players]
     evolution = []
     for p in sorted(players, key=lambda p: p.name):
         cumulative = [0.0]
-        for gain in p.happiness_gained_history:
-            cumulative.append(cumulative[-1] + (gain or 0))
+        for round_idx in range(len(session.rounds)):
+            cumulative.append(cumulative[-1] + _happiness_gain(p, round_idx))
         evolution.append({"name": p.name, "values": cumulative})
     by_gender = defaultdict(list)
     for p in players:
         gender = p.gender if isinstance(p.gender, str) else "Unknown"
-        by_gender[gender].append(float(p.happiness))
+        by_gender[gender].append(_happiness_value(p))
     return {
         "stats": {
             "mean": float(np.mean(happiness)),
@@ -42,7 +89,7 @@ def happiness_overview(session):
             {
                 "name": p.name,
                 "level": float(p.level),
-                "happiness": float(p.happiness),
+                "happiness": _happiness_value(p),
                 "games_played": int(p.games_played),
             }
             for p in players
@@ -55,6 +102,7 @@ def happiness_overview(session):
 
 
 def team_analysis(session):
+    _ensure_adjusted_ready(session)
     players = session.players
     partner_counts = defaultdict(int)
     max_partner = {}
@@ -119,7 +167,7 @@ def team_analysis(session):
             {
                 "name": p.name,
                 "level": float(p.level),
-                "happiness": float(p.happiness),
+                "happiness": _happiness_value(p),
                 "x": float(pos[p.name][0]),
                 "y": float(pos[p.name][1]),
             }
@@ -144,6 +192,7 @@ def team_analysis(session):
 
 
 def spectrum_analysis(session):
+    _ensure_adjusted_ready(session)
     players = session.players
     matrix = [[float(getattr(p, a, 0) or 0) for a in SPECTRUM_ATTRS] for p in players]
     if not any(v > 0 for row in matrix for v in row):
@@ -152,7 +201,7 @@ def spectrum_analysis(session):
     for p, row in zip(players, matrix):
         best = max(row)
         name = SPECTRUM_NAMES[row.index(best)] if best > 0 else "None"
-        dominant.setdefault(name, []).append(float(p.happiness))
+        dominant.setdefault(name, []).append(_happiness_value(p))
     chosen = {}
     for p in players:
         for spec in p.spec_chosen_history:
@@ -190,12 +239,12 @@ def repetitions(session):
 
 def rounds_view(session):
     """Round structure plus per-player gains, for the editor and the games view."""
+    _ensure_adjusted_ready(session)
     out = []
     for r_idx, round_ in enumerate(session.rounds):
 
         def player(p):
-            history = p.happiness_gained_history
-            gain = history[r_idx] if r_idx < len(history) else None
+            gain = _happiness_gain(p, r_idx)
             specs = p.spec_chosen_history
             return {
                 "name": p.name,
@@ -228,11 +277,13 @@ def rounds_view(session):
 
 
 def session_summary(session, lambda_weight, percentile):
-    happiness = [float(p.happiness) for p in session.players]
-    ordered = sorted(session.players, key=lambda p: p.happiness)
+    _ensure_adjusted_ready(session)
+    happiness = [_happiness_value(p) for p in session.players]
+    ordered = sorted(session.players, key=_happiness_value)
+    score_players = _players_for_adjusted_scoring(session.players)
     return {
         "score": compute_session_score(
-            session.players,
+            score_players,
             "mean_min_max_happiness_objective",
             lambda_weight=lambda_weight,
             percentile=percentile,
@@ -246,7 +297,7 @@ def session_summary(session, lambda_weight, percentile):
                 "name": p.name,
                 "level": float(p.level),
                 "gender": p.gender if isinstance(p.gender, str) else None,
-                "happiness": float(p.happiness),
+                "happiness": _happiness_value(p),
                 "games_played": int(p.games_played),
             }
             for p in session.players

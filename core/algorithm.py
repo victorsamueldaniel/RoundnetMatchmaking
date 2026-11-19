@@ -1,6 +1,7 @@
 """algorithm.py - run_session_generation_with_seed_optimization."""
 
 import numpy as np
+from types import SimpleNamespace
 
 from core.models import (
     Player,
@@ -18,7 +19,22 @@ class _ParticipantsView:
         self.participants = participants
 
 
-def _score_players_with_objective(players, objective_function, lambda_weight):
+def _players_with_happiness_signal(players, signal="adjusted"):
+    """Return player-like objects exposing happiness for the requested signal."""
+    if signal == "adjusted":
+        out = []
+        for player in players:
+            adjusted = getattr(player, "adjusted_happiness", player.happiness)
+            proxy = SimpleNamespace(**player.__dict__)
+            proxy.happiness = adjusted
+            out.append(proxy)
+        return out
+    return players
+
+
+def _score_players_with_objective(
+    players, objective_function, lambda_weight, score_signal="adjusted"
+):
     """Return objective score for players, with robust fallback.
 
     The fallback keeps backward compatibility for custom objective functions that
@@ -26,13 +42,15 @@ def _score_players_with_objective(players, objective_function, lambda_weight):
     """
     if objective_function is not None:
         try:
-            score = float(objective_function(_ParticipantsView(players)))
+            score_players = _players_with_happiness_signal(players, score_signal)
+            score = float(objective_function(_ParticipantsView(score_players)))
             if np.isfinite(score):
                 return score, False
         except Exception:
             pass
 
-    happinesses = [p.happiness for p in players]
+    score_players = _players_with_happiness_signal(players, score_signal)
+    happinesses = [p.happiness for p in score_players]
     return np.mean(happinesses) - lambda_weight * np.std(happinesses), True
 
 
@@ -61,6 +79,7 @@ def run_session_generation_with_seed_optimization(
     print_all_happiness=False,
     progress_callback=None,
     prioritize_level_rounds=True,
+    score_signal="adjusted",
 ):
     """
     Run multiple session simulations with different seeds to find the best matchmaking configuration.
@@ -189,6 +208,7 @@ def run_session_generation_with_seed_optimization(
             temp_session_of_rounds.players,
             objective_function,
             lambda_weight,
+            score_signal=score_signal,
         )
         if print_progress:
             print("current score:", current_score)
@@ -261,6 +281,8 @@ def run_session_generation_with_seed_optimization(
             player.happiness = 0
             player.games_played = 0
             player.happiness_gained_history = [None] * num_rounds
+            player.adjusted_happiness_gained_history = [0.0] * num_rounds
+            player.unavailable_compensation_history = [0.0] * num_rounds
             player.teammate_history = [frozenset()] * num_rounds
             player.other_players_in_same_game_history = [frozenset()] * num_rounds
             player.spec_chosen_history = [None] * num_rounds
@@ -615,16 +637,8 @@ def apply_preferred_pairs_happiness(session, preferred_pairs):
     # Store per-round awards on the session for Games Editor use
     session._pair_happiness_per_round = per_round_awards
 
-    # Refresh session-level cached statistics
-    happinesses = [p.happiness for p in session.players]
-    session.mean_happiness = np.mean(happinesses)
-    session.std_happiness = np.std(happinesses)
-    session.max_and_min_happiness = (max(happinesses), min(happinesses))
-    session.max_happiness_difference = (
-        session.max_and_min_happiness[0] - session.max_and_min_happiness[1]
-    )
-    for player in session.players:
-        player.relative_happiness = player.happiness - session.mean_happiness
+    # Refresh session-level cached statistics (includes adjusted happiness fields).
+    session.recalculate_session_statistics()
 
 
 # %%

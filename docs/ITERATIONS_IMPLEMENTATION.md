@@ -159,7 +159,7 @@ Main update function: [core/models.py:103](../core/models.py#L103)
 | Never-met bonus | `+min(count * never_met_bonus_per_player, never_met_bonus_cap)` | per player `2`, cap `4` | [core/models.py:195](../core/models.py#L195), [core/models.py:467](../core/models.py#L467), [core/models.py:1489](../core/models.py#L1489) |
 | Gender dissatisfaction penalty | `-5` in spectrum mode, else `-2` | mode-dependent | [core/models.py:202](../core/models.py#L202), [core/models.py:203](../core/models.py#L203) |
 | Minority-gender mixed bonus | `+1` if player is minority gender in mixed game | fixed +1 | [core/models.py:206](../core/models.py#L206), [core/models.py:208](../core/models.py#L208) |
-| Level bonus in level rounds | `+1` when player level above relevant median | fixed +1 | [core/models.py:213](../core/models.py#L213), [core/models.py:220](../core/models.py#L220) |
+| Level bonus in level rounds | Noisy-placement bonus: `+3` if placed in higher game bucket than baseline level sort, `+1` if same/ambiguous tie, `0` if lower | fixed mapping 0/1/3 | [core/models.py](../core/models.py), [core/happiness_breakdown.py](../core/happiness_breakdown.py) |
 | Spectrum preference gain | add selected spec weight when condition met | from player spectrum columns | [core/models.py:132](../core/models.py#L132), [core/models.py:165](../core/models.py#L165) |
 | Non-spectrum competitive gain | `+high_level_teammates + high_level_opponents` | dynamic count | [core/models.py:172](../core/models.py#L172), [core/models.py:181](../core/models.py#L181) |
 
@@ -182,7 +182,10 @@ Important practical meaning:
 - Evidence: [core/models.py:741](../core/models.py#L741), [core/models.py:809](../core/models.py#L809), [core/models.py:814](../core/models.py#L814)
 
 ### Level rounds
-- For each game group, all generated team pairings are stored in iterations as `(teams, level_diff, game_num)`.
+- Level rounds enforce `level_gap_tol` as a hard cap on team-vs-team mean level difference (`level_diff <= level_gap_tol`).
+- Selection uses two passes for gender-constrained rounds: pass 0 enforces gender preference and level cap; pass 1 relaxes gender preference only, while keeping the same level cap.
+- If no pair satisfies the level cap, the engine still schedules the game by choosing the closest-possible level gap (minimum `level_diff`), preferring gender-constrained pairs first when configured.
+- For each game group, generated team pairings are stored in iterations with metadata including `level_diff`, `meets_level_tolerance`, `meets_gender_preference`, `pass_num`, and `gender_enforced`.
 - Evidence: [core/models.py:1170](../core/models.py#L1170)
 
 ## UI-to-Core Semantics (Why UI Must Be Included)

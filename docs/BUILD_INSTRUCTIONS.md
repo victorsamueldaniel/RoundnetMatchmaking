@@ -54,7 +54,7 @@ All four zips are uploaded automatically to the GitHub Release created by the ta
 
 ## Distribution Workflow
 
-1. Create and push a version tag: `git tag v2.1.1 && git push origin v2.1.1`.
+1. Create and push a version tag: `git tag v2.2.1 && git push origin v2.2.1`.
 2. GitHub Actions builds all four platform artifacts automatically.
 3. Zips appear as assets on the GitHub Release page.
 4. If you are releasing the web app publicly, publish or update the Railway deployment separately.
