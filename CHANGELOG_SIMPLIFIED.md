@@ -21,6 +21,9 @@
 
 
 
+
+
+
 ## What's new?
 - **JSON session history is now compact and complete**: session files store editor + games applies in one ordered timeline (`editor_and_games_history`) so score-history buttons persist after reload.
 - **Editor + Games changes now replay in exact order**: player swaps and round reorders are tracked together, so mixed sequences restore correctly.
