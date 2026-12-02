@@ -14,21 +14,13 @@ Purpose: implement session generation logic, domain models, persistence helpers,
 
 ### Dependencies
 - Imports from: standard library + local `core/*` modules.
-<<<<<<< HEAD
 - Consumed by: the webapp server and archived legacy desktop orchestration under `archive/exe_legacy/ui/*`.
-=======
-- Consumed by: UI tabs (`ui/tabs/*`) and orchestration layers in `ui/main/*`.
->>>>>>> 1410d616634866e485c473603579c3bd20d9eb88
 - Reads/writes: pickle files (`.pkl`) and data loaded from `xlsx/` workflows.
 
 ### Safe edit rules
 - Keep model attribute compatibility for persisted sessions.
 - Do not rename/remove persisted attributes without migration strategy.
-<<<<<<< HEAD
 - Preserve expected return contracts used by the webapp and legacy archived tab mixins.
-=======
-- Preserve expected return contracts used by UI tab mixins.
->>>>>>> 1410d616634866e485c473603579c3bd20d9eb88
 - Validate that algorithm output structure remains accepted by chart and happiness modules.
 
 ### Typical change recipes
