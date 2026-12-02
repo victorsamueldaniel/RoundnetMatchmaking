@@ -1,10 +1,11 @@
-# Building the Roundnet Matchmaking Executable
+# Legacy Desktop Executable Build Reference
 
 This repository is source-first. Generated artifacts are excluded from version control
 and should be published through GitHub Releases.
 
-As of version 2.x, the repository also contains a separately deployable web app. This document
-covers the desktop executable workflow; see `README.md` and `docs/WEBAPP.md` for the web stack.
+The desktop executable is archived as of 2.2.2. Mainline releases target the web app described
+in `README.md` and `docs/WEBAPP.md`; the commands below are retained only as a historical
+reference for explicitly approved legacy maintenance.
 
 Builds are supported on **Windows**, **macOS (arm64 and x86_64)**, and **Linux**.
 
@@ -27,7 +28,7 @@ python -m pip install -e ".[ui]"
 From the repository root:
 
 ```bash
-python ui/main/build_exe.py
+python archive/exe_legacy/ui/main/build_exe.py
 ```
 
 The build script creates a one-dir bundle under `ui/main/dist/`:
@@ -54,7 +55,7 @@ All four zips are uploaded automatically to the GitHub Release created by the ta
 
 ## Distribution Workflow
 
-1. Create and push a version tag: `git tag v2.2.1 && git push origin v2.2.1`.
+1. Create and push a version tag: `git tag v2.2.2 && git push origin v2.2.2`.
 2. GitHub Actions builds all four platform artifacts automatically.
 3. Zips appear as assets on the GitHub Release page.
 4. If you are releasing the web app publicly, publish or update the Railway deployment separately.

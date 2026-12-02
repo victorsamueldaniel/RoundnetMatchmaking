@@ -4,13 +4,13 @@ Roundnet Matchmaking builds balanced roundnet sessions: several rounds of 2 vs 2
 every player gets a fair share of games, partners and opponents, based on their level, gender and
 spectrum preferences.
 
-Version 2.2.1 is the current release: desktop and web share the same Python engine, with
-fairer adjusted happiness for partial participation and more reliable level-round matchmaking.
+Version 2.2.2 is the current release. The web app is the primary user interface, with the
+shared Python engine providing fair adjusted happiness and reliable level-round matchmaking.
 
-The project ships two front ends on top of the same Python engine (`core/`):
+The project has one primary front end and one archived legacy surface:
 
-- **Web app** (`webapp/`): works on a phone or a computer, and can be deployed on Railway.
-- **Desktop app** (`ui/`): the original Tkinter application, packaged as an executable.
+- **Web app** (`webapp/`): the supported application for phones and computers, deployable on Railway.
+- **Legacy desktop app** (`archive/exe_legacy/ui/`): the former Tkinter application, retained only for exceptional maintenance and historical reference.
 
 ## Features
 
@@ -27,9 +27,15 @@ The project ships two front ends on top of the same Python engine (`core/`):
 - Session games view: reorder rounds, show levels, download the games image, the Excel files
   (editable and read-only), the session file and a text report.
 - Charts: happiness overview, spectrum analysis, team analysis (partnership and opponent networks).
-- Centralized gameplay configuration (`core/gameplay_config.py`) keeps spectrum names/defaults and trigger logic consistent across engine, web, and desktop UI.
+- Centralized gameplay configuration (`core/gameplay_config.py`) keeps spectrum names/defaults and trigger logic consistent across the engine and web app.
 
-## Release highlights in 2.2.1
+## Release highlights in 2.2.2
+
+- The web app is the main development and runtime target.
+- Desktop EXE sources are archived under `archive/exe_legacy/ui/`.
+- New documentation maps dependencies, safe-edit rules, and documentation coverage.
+
+The 2.2.1 improvements remain included:
 
 - Unavailable players receive fair adjusted-happiness compensation based on the mean gain of players who played that round.
 - Desktop and web charts and scoring consistently show adjusted happiness for partial-participation sessions.
@@ -119,36 +125,16 @@ browser (`localStorage`), and every request sends the data it needs. A session c
 as a `.json` file and loaded again later, on any device. See [docs/WEBAPP.md](docs/WEBAPP.md) for
 the architecture and the differences with the desktop app.
 
-## Desktop app
+## Archived desktop app
 
-```bash
-python -m pip install -e ".[dev]"
-roundnet-matchmaking
-```
+The desktop executable is not the primary application or a routine feature-development target.
+Its implementation is retained under `archive/exe_legacy/ui/`, while the old active modules
+under `ui/main/` and `ui/tabs/` intentionally fail fast with an archive notice.
 
-- For development, run the module from the repo root: `python -m ui.main.roundnet_matchmaking_ui`.
-- Avoid direct file execution (`python ui/main/roundnet_matchmaking_ui.py`), which bypasses the
-  package import context.
-- The desktop app still supports historical pickle-based session workflows. The web app does not:
-  it uses JSON session documents only.
-- Pre-built executables for Windows, macOS and Linux are attached to the
-  [GitHub Releases](../../releases). To build one yourself:
-  `python -m pip install -e ".[ui]"` then `python ui/main/build_exe.py` (output in `ui/main/dist/`).
-
-### macOS first launch
-
-The `.app` bundle is not signed. On first launch, right-click the app, choose **Open**, then
-confirm with **Open**. Later launches work normally.
-
-### Windows: `TclError: Can't find a usable init.tcl`
-
-The active Python interpreter cannot find its Tcl/Tk files.
-
-1. Check the interpreter: `python -c "import sys; print(sys.executable)"`.
-2. Recreate the venv from a full Python install that includes Tcl/Tk, then reinstall the project.
-3. Check tkinter: `python -c "import tkinter as tk; r = tk.Tk(); r.destroy(); print('tk ok')"`.
-
-As a temporary workaround, point `TCL_LIBRARY` and `TK_LIBRARY` to your Python `tcl` folders.
+- Archive source and policy: [docs/EXE_LEGACY_ARCHIVE.md](docs/EXE_LEGACY_ARCHIVE.md)
+- Historical desktop build notes: [docs/BUILD_INSTRUCTIONS.md](docs/BUILD_INSTRUCTIONS.md)
+- The `roundnet-matchmaking` compatibility entry point reports that the desktop UI is archived;
+  use the web app commands above.
 
 ## Development
 
@@ -163,7 +149,8 @@ side by side as shown above in the Web app section.
 ## Repository layout
 
 - `core/`: matchmaking engine, charts, Excel export, JSON session documents.
-- `ui/`: desktop UI and executable build script.
+- `ui/`: legacy compatibility placeholders plus shared webapp preference defaults.
+- `archive/exe_legacy/ui/`: archived desktop UI and executable build source.
 - `webapp/server/`: FastAPI server used by the web app.
 - `webapp/frontend/`: React + TypeScript client.
 - `tests/`, `webapp/tests/`: automated tests.

@@ -1,3 +1,8 @@
+# Version 2.2.2 - December 2, 2026
+- The desktop exe app is now archived as a legacy path.
+- Main development now targets the web app (`webapp/frontend` + `webapp/server`).
+- Legacy desktop sources were moved to `archive/exe_legacy/ui/`, with active desktop paths left as compatibility placeholders to avoid accidental new feature work there.
+
 # Version 2.2.1 — November 19, 2026
 ## What's new?
 - **Fairer partial-participation scoring**: players who were unavailable receive a compensated adjusted happiness score based on the round's average gain for players who played.
@@ -13,6 +18,9 @@
 - Legacy sessions automatically rebuild adjusted-happiness fields when viewed or plotted.
 
 # Version 2.1.1 — November 11, 2026
+
+
+
 ## What's new?
 - **JSON session history is now compact and complete**: session files store editor + games applies in one ordered timeline (`editor_and_games_history`) so score-history buttons persist after reload.
 - **Editor + Games changes now replay in exact order**: player swaps and round reorders are tracked together, so mixed sequences restore correctly.

@@ -1,6 +1,20 @@
 # Changelog
 All notable changes to this project are documented in this file.
 
+## [2.2.2] - 2026-12-02
+### Added
+- New archive structure for legacy desktop code under `archive/exe_legacy/ui/`, including archived copies of desktop `main`, `tabs`, and desktop-only `functions` modules.
+- Human-oriented dependency, safe-edit, coverage, core, UI, and EXE archive documentation.
+- Balanced-round sit-out ties now prioritize players closest to the roster median level after happiness.
+
+### Changed
+- Product direction is now explicitly webapp-first: primary app/runtime is `webapp/`.
+- Active desktop paths under `ui/main/`, `ui/tabs/`, and desktop-only helper modules now use archive/placeholder behavior to prevent new feature work on the archived exe pathway.
+- Development process docs updated to reflect strict archive cutover and legacy maintenance boundaries.
+
+### Removed
+- Desktop exe path from mainline feature-development scope (kept for explicit legacy maintenance only).
+
 ## [2.2.1] - 2026-11-19
 ### Added
 - Adjusted happiness compensation for players marked unavailable in a round. The round's mean happiness gain for players who actually played is applied as compensation only to unavailable players, producing separate raw and adjusted happiness histories and statistics.

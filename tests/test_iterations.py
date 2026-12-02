@@ -110,7 +110,7 @@ def test_session_round_iterations_exist(players_8):
 
 
 def test_balanced_round_sitout_prefers_happiest_players():
-    """Balanced rounds keep the old happiest-player sit-out tie-break."""
+    """Balanced rounds still prioritize happiness when selecting sit-outs."""
     df_fair = pd.DataFrame(
         {
             "Name": ["P1", "P2", "P3", "P4", "P5", "P6"],
@@ -143,6 +143,33 @@ def test_balanced_round_sitout_prefers_happiest_players():
     assert (
         actual_benched == expected_benched
     ), f"Fairness tie-break mismatch: expected {expected_benched}, got {actual_benched}"
+
+
+def test_balanced_round_sitout_prefers_median_levels_on_happiness_tie():
+    """Balanced rounds bench players closest to the roster median after equal happiness."""
+    df_fair = pd.DataFrame(
+        {
+            "Name": ["P1", "P2", "P3", "P4", "P5", "P6"],
+            "Surname": ["S"] * 6,
+            "Level": [2.0, 2.2, 2.4, 2.6, 2.8, 3.0],
+            "Noisy level": [0.0] * 6,
+            "Gender": ["Male", "Female", "Male", "Female", "Male", "Female"],
+            "Games played": [1] * 6,
+            "Happiness": [0.0] * 6,
+        }
+    )
+    df_fair.set_index("Name", inplace=True)
+
+    fair_round = GamesRound(
+        [Player(df_fair.iloc[i]) for i in range(6)],
+        amount_of_games=1,
+        type_preference="balanced",
+        gender_preference=None,
+        level_gap_tol=3,
+        seed=123,
+    )
+
+    assert {p.name for p in fair_round.not_playing} == {"P3", "P4"}
 
 
 def test_level_round_sitout_prefers_lower_level_players():
