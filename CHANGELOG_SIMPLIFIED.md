@@ -1,4 +1,11 @@
+#Version 2.1.2 - december 2, 2026
+- The desktop exe app is now archived as a legacy path.
+- Main development now targets the web app (`webapp/frontend` + `webapp/server`).
+- Legacy desktop sources were moved to `archive/exe_legacy/ui/`, with active desktop paths left as compatibility placeholders to avoid accidental new feature work there.
 # Version 2.1.1 — November 11, 2026
+
+
+
 ## What's new?
 - **JSON session history is now compact and complete**: session files store editor + games applies in one ordered timeline (`editor_and_games_history`) so score-history buttons persist after reload.
 - **Editor + Games changes now replay in exact order**: player swaps and round reorders are tracked together, so mixed sequences restore correctly.

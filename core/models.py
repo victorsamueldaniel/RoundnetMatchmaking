@@ -1,5 +1,26 @@
-"""models.py - Player, TeamOfTwo, GameOfFour, GamesRound, SessionOfRounds
-plus objective-function helpers."""
+"""Core matchmaking domain models and scoring helpers.
+
+This module contains the core data structures and orchestration logic used to build
+a complete roundnet session:
+
+- `Player`: participant state (level, gender, happiness, histories).
+- `TeamOfTwo`: immutable-ish pair abstraction with team-level metadata.
+- `GameOfFour`: two-team game model and per-game happiness updates.
+- `GamesRound`: creates one round of games from available players according to
+  constraints (level/gender preferences, repetition controls, optimization params).
+- `SessionOfRounds`: multi-round orchestrator with availability support, export,
+  statistics, and post-edit recomputation.
+
+It also includes:
+- objective/scoring helpers (`mean_*_happiness_objective`, `compute_session_score`),
+- teammate/opponent repetition utilities,
+- config extraction helpers for nested optimization/happiness configuration,
+- pickling support for objective metadata restoration.
+
+Safe-edit notes:
+- `Player`, `TeamOfTwo`, `GameOfFour`, `GamesRound`, `SessionOfRounds` are pickle-sensitive.
+- Prefer additive attribute changes; renames/removals require load-time migration in `__setstate__`.
+"""
 
 import pandas as pd
 from pandas.api.types import is_numeric_dtype
@@ -33,14 +54,17 @@ def _cfg_get(cfg, path, default):
 
 
 def mean_happiness_objective(self):
+    """Mean happiness objective function."""
     return np.mean([player.happiness for player in self.participants])
 
 
 def std_happiness_objective(self):
+    """Standard deviation of happiness objective function."""
     return np.std([player.happiness for player in self.participants])
 
 
 def mean_std_happiness_objective(self, lambda_weight=2):
+    """Mean-Standard deviation happiness trade-off objective function."""
     all_happiness = [player.happiness for player in self.participants]
     happiness_mean = np.mean(all_happiness)
     happiness_std = np.std(all_happiness)
@@ -49,12 +73,14 @@ def mean_std_happiness_objective(self, lambda_weight=2):
 
 
 def min_happiness_objective(self, percentile=10):
+    """Minimum happiness (percentile) objective function."""
     all_happiness = [player.happiness for player in self.participants]
     bottom_percent = np.percentile(all_happiness, percentile)
     return np.mean(bottom_percent)
 
 
 def mean_min_max_happiness_objective(self, lambda_weight=2, percentile=10):
+    """Mean-Minimum/Maximum happiness objective function."""
     all_happiness = [player.happiness for player in self.participants]
     happiness_mean = np.mean(all_happiness)
     # Get bottom percentile players by happiness
@@ -404,6 +430,8 @@ def _restore_objective_from_metadata(
 
 # %%
 class Player:
+    """Represents one participant and all per-session mutable state."""
+
     def __init__(self, series):
         """
         creating Player class from series. The Series should contain at least the following columns:
@@ -478,6 +506,23 @@ class Player:
         happiness_bonus_minority_gender_mixed=1,
         happiness_bonus_above_median_level_type_level=1,
     ):
+        """Apply one game's happiness delta to this player.
+
+        Depends on:
+        - spectrum helpers (`compute_spectrum_game`, `choose_best_spectrum`)
+        - player history prepared by `GameOfFour.update_players_happiness`.
+
+        Side effects:
+        - mutates `self.happiness`
+        - writes `self.last_happiness_gained`
+        - writes `self.last_spec_chosen`
+
+        Safe-edit notes:
+        - Keep this method deterministic given inputs/history; many round/session
+          recomputation paths assume replay consistency.
+        - Changing weighting semantics impacts objective scores and historical
+          comparability across saved sessions.
+        """
         initial_happiness = self.happiness
 
         if spectrum:
@@ -604,6 +649,8 @@ class Player:
 ###                                                                         ####
 ################################################################################
 class TeamOfTwo:
+    """Two-player team container with derived attributes (level/gender composition)."""
+
     def __init__(
         self, player_A, player_B, type_preference=None, gender_preference=None
     ):
@@ -663,6 +710,8 @@ class TeamOfTwo:
 ###################################################################################
 # %%
 class GameOfFour:
+    """A game between two `TeamOfTwo` instances, with game-level scoring metadata."""
+
     def __init__(
         self,
         team_A,
@@ -749,6 +798,7 @@ class GameOfFour:
         happiness_bonus_above_median_level_type_level=1,
     ):
         """Update happiness for all players in the game, with penalty for repeated teammates and opponents"""
+
         for team in [self.team_A, self.team_B]:
             players = list(team.players)
             other_team = self.team_B if team == self.team_A else self.team_A
@@ -837,17 +887,26 @@ class GameOfFour:
 
 
 # %%
-###################################################################################
-#                                                                                 #
-# #######  #####  #     # #######  ###### ######  ####### #     # ##    # #####   #
-# #       #     # ##   ## #       #       #     # #     # #     # # #   # #    #  #
-# #  #### ####### #  #  # #######  ####   ######  #     # #     # #  #  # #     # #
-# #     # #     # #     # #             # #   ##  #     # #     # #   # # #    #  #
-# ####### #     # #     # ####### ######  #    ## ####### ####### #    ## #####   #
-#                                                                                 #
-###################################################################################
-# %%
+################################################################################
+###                                                                         ####
+### ####### #######  #####  #     # ####### ####### ####### #     # ####### ####
+###    #    #       #     # ##   ## #     # #          #    #     # #     # ####
+###    #    ####### ####### #  #  # #     # #####      #    #  #  # #     # ####
+###    #    #       #     # #     # #     # #          #    ##   ## #     # ####
+###    #    ####### #     # #     # ####### #          #    #     # ####### ####
+###                                                                         ####
+################################################################################
 class GamesRound:
+    """Builds and stores one round of games for the currently available players.
+
+    Responsibilities include:
+    - selecting active vs benched participants,
+    - generating candidate team/game combinations,
+    - applying constraints (level gap, gender preference, repeat controls),
+    - updating per-player happiness and round histories,
+    - supporting post-hoc editor swaps and deterministic recalculation.
+    """
+
     def __init__(
         self,
         list_of_players,
@@ -1199,9 +1258,18 @@ class GamesRound:
     def _rank_bench_candidates(self, players):
         """Return players ordered from highest to lowest sit-out priority."""
         strength = self._level_round_bench_priority_strength()
+        median_level = self.session_median_level
+
+        # For equal happiness, prioritize benching players closest to median level.
+        def _happiness_tie_middle_first(player):
+            return (
+                player.happiness,
+                -abs(player.level - median_level),
+                -player.level,
+            )
 
         if self.type_preference != "level" or strength <= 0:
-            return sorted(players, key=lambda p: (p.happiness, -p.level), reverse=True)
+            return sorted(players, key=_happiness_tie_middle_first, reverse=True)
 
         if strength < 1:
             return sorted(
@@ -1209,6 +1277,7 @@ class GamesRound:
                 key=lambda p: (
                     (1 - strength) * p.happiness - strength * p.level,
                     p.happiness,
+                    -abs(p.level - median_level),
                     -p.level,
                 ),
                 reverse=True,
@@ -1312,7 +1381,17 @@ class GamesRound:
         return bench_counts, available_counts
 
     def create_games(self, seed=None):
+        """Create games for this round and update all round-local histories.
 
+        Side effects:
+        - decides `people_playing` / `not_playing`
+        - increments `games_played` for active players (with rollback for unassigned)
+        - creates `games`, `teams`, and per-player history entries
+
+        Safe-edit notes:
+        - Preserve symmetry between active and benched history updates.
+        - Keep `games_played` accounting aligned with actual team slots.
+        """
         ####removing players amongst the ones that had played the most##########
         # Calculate how many players will play based on amount_of_games
         max_players_playing = (
@@ -1979,6 +2058,7 @@ class GamesRound:
                     iter_pair_key = frozenset(
                         (iter_team1.players_frozenset, iter_team2.players_frozenset)
                     )
+
                     if iter_pair_key == selected_pair_key:
                         iteration_data["selected"] = True
                         break
@@ -2262,13 +2342,22 @@ if __name__ == "__main__":
 #  ###### ####### ####### ####### ####### ######  ####### #     # ##    # #####    ###### #
 # #       #          #    #     # #       #     # #     # #     # # #   # #    #  #       #
 #  ####   #######    #    #     # #####   ######  #     # #     # #  #  # #     #  ####   #
-#       # #          #    #     # #       #   ##  #     # #     # #   # # #    #        # #
+#       # #     #    #    #     # #       #   ##  #     # #     # #   # # #    #        # #
 # ######  #######    #    ####### #       #    ## ####### ####### #    ## #####   ######  #
 #                                                                                         #
 ###########################################################################################
 
-
 class SessionOfRounds:
+    """High-level session orchestrator spanning multiple rounds.
+
+    This class manages:
+    - global player list and optional per-round availability,
+    - round generation strategy and round ordering,
+    - session-level happiness statistics and pairwise analytics,
+    - persistence/export helpers (pickle, Excel, plots),
+    - recalculation flows after manual game-editor changes.
+    """
+
     __module__ = "main"  # Explicitly set module name for pickle
 
     def __init__(
@@ -2282,7 +2371,7 @@ class SessionOfRounds:
         type_preferences=["balanced", "balanced", "level", "level"],
         gender_preferences=["open", "mixed", "mixed", "open"],
         rounds_reordering=None,
-        level_gap_tol=0.7,
+        level_gap_tol=1.1,
         num_iter=435,
         spectrum=True,
         objective_function=lambda x: mean_min_max_happiness_objective(
@@ -2434,6 +2523,21 @@ class SessionOfRounds:
         self._objective_function_name = resolved_name
         self._objective_lambda_weight = resolved_lambda_weight
         self._objective_percentile = resolved_percentile
+
+        # Legacy compatibility: extremely old pickles (or unit tests creating a
+        # shell instance with __new__) may not carry these core attributes.
+        if not hasattr(self, "players") or self.players is None:
+            self.players = []
+        if not hasattr(self, "players_name") or self.players_name is None:
+            self.players_name = [
+                player.name
+                for player in self.players
+                if hasattr(player, "name") and player.name is not None
+            ]
+        if not hasattr(self, "amount_of_rounds") or self.amount_of_rounds is None:
+            rounds = getattr(self, "rounds", [])
+            self.amount_of_rounds = len(rounds) if isinstance(rounds, list) else 0
+
         self.player_round_availability = self._normalize_player_round_availability(
             getattr(self, "player_round_availability", None)
         )
@@ -2442,24 +2546,33 @@ class SessionOfRounds:
                 round_obj.not_available = []
 
     def _normalize_player_round_availability(self, raw_availability):
+        amount_of_rounds = int(getattr(self, "amount_of_rounds", 0) or 0)
+        players_name = list(getattr(self, "players_name", []) or [])
+
+        if not players_name:
+            players_name = [
+                player.name
+                for player in getattr(self, "players", [])
+                if hasattr(player, "name") and player.name is not None
+            ]
+
         default = {
-            player_name: [True] * int(self.amount_of_rounds)
-            for player_name in self.players_name
+            player_name: [True] * amount_of_rounds for player_name in players_name
         }
         if not isinstance(raw_availability, dict):
             return default
 
         normalized = {}
-        for player_name in self.players_name:
+        for player_name in players_name:
             row = raw_availability.get(player_name)
             if isinstance(row, (list, tuple)):
-                normalized_row = [bool(value) for value in row[: self.amount_of_rounds]]
-                if len(normalized_row) < self.amount_of_rounds:
+                normalized_row = [bool(value) for value in row[:amount_of_rounds]]
+                if len(normalized_row) < amount_of_rounds:
                     normalized_row.extend(
-                        [True] * (self.amount_of_rounds - len(normalized_row))
+                        [True] * (amount_of_rounds - len(normalized_row))
                     )
             else:
-                normalized_row = [True] * int(self.amount_of_rounds)
+                normalized_row = [True] * amount_of_rounds
             normalized[player_name] = normalized_row
         return normalized
 
@@ -2583,6 +2696,18 @@ class SessionOfRounds:
             r.recalculate_happiness(r_idx)
 
     def create_rounds(self, seed=None):
+        """Instantiate all rounds, then compute session-level aggregate statistics.
+
+        Depends on:
+        - round preferences (`type_preferences`, `gender_preferences`)
+        - availability map (`player_round_availability`)
+        - `GamesRound` constructor and its internal game creation flow.
+
+        Side effects:
+        - rebuilds `self.rounds`
+        - mutates player happiness/history through round creation
+        - refreshes aggregate stats (`mean_happiness`, `std_happiness`, extrema)
+        """
         # function that creates a list of rounds
         ordered_indices = list(range(self.amount_of_rounds))
         if self.prioritize_level_rounds:
@@ -2785,7 +2910,7 @@ class SessionOfRounds:
 
     def get_never_met_pairs(self, order_num_list=None):
         all_player_name_pairs = {
-            frozenset([player_a.name, player_b.name])
+            frozenset([player_a, player_b])
             for player_a, player_b in combinations(self.players, 2)
         }
         player_pairs, _ = self.count_all_pairs(order_num_list)
@@ -3623,27 +3748,3 @@ class SessionOfRounds:
         print(f"Recalculating happiness from Round {min_round_idx + 1} onwards...")
         for round_idx in range(min_round_idx, len(self.rounds)):
             self.rounds[round_idx].recalculate_happiness(round_idx=round_idx)
-
-        self.recalculate_session_statistics()
-
-    # example usage:
-    # current_date = datetime.datetime.now().strftime("%d_%m_%Y")
-    # save_session_of_rounds(session_of_rounds, current_date)
-    # Load:
-    # session_of_rounds = load_session(f"sessions/{current_date}/session_of_rounds_{current_date}.pkl")
-
-
-# %%
-################################################################################
-################################################################################
-################################################################################
-###############################                 ################################
-###############################  #####  #   #  ################################
-############################### #        ###   ################################
-###############################  ####     #    ################################
-###############################      #    #    ################################
-############################### #####     #    ################################
-###############################                 ################################
-################################################################################
-################################################################################
-################################################################################

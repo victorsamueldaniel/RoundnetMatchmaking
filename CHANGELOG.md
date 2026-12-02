@@ -1,6 +1,19 @@
 # Changelog
 All notable changes to this project are documented in this file.
 
+## [2.1.2] - 2026-12-02
+### Added
+- New archive structure for legacy desktop code under `archive/exe_legacy/ui/`, including archived copies of desktop `main`, `tabs`, and desktop-only `functions` modules.
+- `docs/EXE_LEGACY_ARCHIVE.md` policy and directory map for legacy desktop maintenance.
+
+### Changed
+- Product direction is now explicitly webapp-first: primary app/runtime is `webapp/`.
+- Active desktop paths under `ui/main/`, `ui/tabs/`, and desktop-only helper modules now use archive/placeholder behavior to prevent new feature work on the archived exe pathway.
+- Process docs updated to reflect strict archive cutover and legacy maintenance boundaries.
+
+### Removed
+- Desktop exe path from mainline feature-development scope (kept for explicit legacy maintenance only).
+
 ## [2.1.1] - 2026-11-11
 ### Added
 - Compact `editor_and_games_history` persistence in JSON sessions, storing ordered apply operations (`player_swaps` and `round_reorder`) so score-history chips survive save/load on both desktop and web.
