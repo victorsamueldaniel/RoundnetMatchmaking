@@ -1,4 +1,8 @@
-"""Backward-compatible wrapper for the legacy module path."""
+"""Archived legacy wrapper.
+
+Desktop app wrapper is archived. Use the web app instead.
+Legacy implementation: archive/exe_legacy/ui/main/player_selection_ui.py
+"""
 
 from ui.main.roundnet_matchmaking_ui import PlayerSelectionUI, main
 

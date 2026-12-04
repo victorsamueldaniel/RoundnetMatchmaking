@@ -73,8 +73,8 @@ flowchart LR
 | SessionOfRounds.export_to_excel | Persistence and Output | [core/models.py:2283](../../../core/models.py#L2283) | directory, date_str, filename, create_read_only | Exports games and statistics workbook plus read-only variant. |
 | create_all_session_charts | Persistence and Output | [core/charts.py:867](../../../core/charts.py#L867) | session_of_rounds, save_png, png_dir | Generates happiness, team, and spectrum charts. |
 | create_session_games_png | Persistence and Output | [core/charts.py:917](../../../core/charts.py#L917) | session_of_rounds, save_path, show_levels | Renders a round-by-round session overview image for UI display. |
-| SessionGenerationTabMixin._load_existing_session | UI | [ui/tabs/session_generation_tab.py:0](../../../ui/tabs/session_generation_tab.py#L0) | - | Opens a file dialog in sessions/, deserializes the chosen pkl, stamps missing objective metadata, sets _active_session_folder, then opens the Games Editor / Session Games / Plots tabs. |
-| GamesEditorTabMixin._restore_session_version | UI | [ui/tabs/games_editor_tab.py:0](../../../ui/tabs/games_editor_tab.py#L0) | pkl_path | Loads a versioned pkl snapshot, updates session_of_rounds, truncates score history to the chosen point via _pending_restore_history, then rebuilds the Games Editor. |
+| SessionGenerationTabMixin._load_existing_session | UI | [archive/exe_legacy/ui/tabs/session_generation_tab.py:0](../../../archive/exe_legacy/ui/tabs/session_generation_tab.py#L0) | - | Opens a file dialog in sessions/, deserializes the chosen pkl, stamps missing objective metadata, sets _active_session_folder, then opens the Games Editor / Session Games / Plots tabs. |
+| GamesEditorTabMixin._restore_session_version | UI | [archive/exe_legacy/ui/tabs/games_editor_tab.py:0](../../../archive/exe_legacy/ui/tabs/games_editor_tab.py#L0) | pkl_path | Loads a versioned pkl snapshot, updates session_of_rounds, truncates score history to the chosen point via _pending_restore_history, then rebuilds the Games Editor. |
 
 ## Data Model
 ```mermaid
@@ -154,7 +154,7 @@ erDiagram
 | type_preferences | type_prefs[] (UI) | run_session_generation_with_seed_optimization(type_preferences) | [balanced, balanced, level, level] | list[str] | Used with rounds_reordering for internal generation order. |
 | gender_preferences | gender_prefs[] (UI) | run_session_generation_with_seed_optimization(gender_preferences) | [open, mixed, mixed, open] | list[str] | Per-round gender constraints. |
 | games_per_round | games_per_round_var (UI) | games_per_round_each_round | auto => len(selected_players) // 4 | int | Auto is resolved before core call. |
-| level_gap_tol | level_gap_tol_var (UI) | run_session_generation_with_seed_optimization(level_gap_tol) | 1.1 | float | Tolerance for acceptable team level gaps. |
+| level_gap_tol | level_gap_tol_var (UI) | run_session_generation_with_seed_optimization(level_gap_tol) | 0.7 | float | Tolerance for acceptable team level gaps. |
 | lambda_weight | lambda_weight_var (UI) | run_session_generation_with_seed_optimization(lambda_weight) | 2.4 | float | Score objective uses mean - lambda * std. |
 | spectrum_enabled | spectrum_var (UI) | run_session_generation_with_seed_optimization(spectrum) | True | bool | Switches spectrum-based happiness logic. |
 | preferred_pairs | preferred_pairs (UI dialog) | force_preferred_pairs_in_session(preferred_pairs) | [] | list[tuple[frozenset, int]] | Applied only in optional post-processing. |

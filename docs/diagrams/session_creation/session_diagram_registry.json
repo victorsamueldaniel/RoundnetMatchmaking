@@ -281,7 +281,7 @@
       "id": "ui.load_existing_session",
       "label": "SessionGenerationTabMixin._load_existing_session",
       "layer": "ui",
-      "file": "ui/tabs/session_generation_tab.py",
+      "file": "archive/exe_legacy/ui/tabs/session_generation_tab.py",
       "line": 0,
       "parameters": [],
       "notes": "Opens a file dialog in sessions/, deserializes the chosen pkl, stamps missing objective metadata, sets _active_session_folder, then opens the Games Editor / Session Games / Plots tabs."
@@ -290,7 +290,7 @@
       "id": "ui.restore_session_version",
       "label": "GamesEditorTabMixin._restore_session_version",
       "layer": "ui",
-      "file": "ui/tabs/games_editor_tab.py",
+      "file": "archive/exe_legacy/ui/tabs/games_editor_tab.py",
       "line": 0,
       "parameters": [
         "pkl_path"

@@ -148,7 +148,7 @@ session, seed = run_session_generation_with_seed_optimization(
 UI bridge called from the Run Session button:
 ```python
 self.run_generation_with_progress(...)
-# ui/tabs/session_generation_tab.py:3156
+# archive/exe_legacy/ui/tabs/session_generation_tab.py:3156
 ```
 
 ---
@@ -218,11 +218,13 @@ deserialize_preferred_pairs(data)      # ui/functions/preferences_manager.py:235
 
 ### Module loading (mandatory for any core import from UI)
 
+This section describes archived desktop behavior. Mainline feature work belongs in `webapp/`.
+
 ```python
 # NEVER do: import core.something from UI code
 # ALWAYS do:
 module = load_module(module_name, file_name, force_reload=False)
-# ui/functions/ui_helpers.py:75
+# archive/exe_legacy/ui/functions/ui_helpers.py:75
 ```
 
 ---
@@ -230,14 +232,14 @@ module = load_module(module_name, file_name, force_reload=False)
 ### UI infrastructure helpers
 
 ```python
-set_window_icon_from_logo(root)    # ui/functions/ui_helpers.py:102
-ConsoleRedirector                  # ui/functions/ui_helpers.py:120  (io.StringIO subclass)
-ProgressDialog                     # ui/functions/ui_helpers.py:145
+set_window_icon_from_logo(root)    # archive/exe_legacy/ui/functions/ui_helpers.py:102
+ConsoleRedirector                  # archive/exe_legacy/ui/functions/ui_helpers.py:120  (io.StringIO subclass)
+ProgressDialog                     # archive/exe_legacy/ui/functions/ui_helpers.py:145
 ```
 
 ---
 
-### Tab helpers (`ui/functions/tab_functions.py`)
+### Archived tab helpers (`archive/exe_legacy/ui/functions/tab_functions.py`)
 
 ```python
 session_generation_round_type_priority(type_pref)  # :17 — sort key for round ordering
@@ -258,7 +260,7 @@ _ensure_windows_tcl_env()                          # :131 — set TCL_LIBRARY/TK
    - Add key to `UI_DEFAULT_SAVED_KEYS` (frozenset, ~line 148)
    - Add default value to `_UI_DEFAULTS` dict (~line 52)
 
-2. **Tab Mixin `__init__`** (`ui/tabs/session_generation_tab.py`)
+2. **Archived Tab Mixin `__init__`** (`archive/exe_legacy/ui/tabs/session_generation_tab.py`)
    - Call the builder helper:
      ```python
      self._make_param_slider(
@@ -326,17 +328,17 @@ tk.Button(
 
 ---
 
-### Add a new tab
+### Add a new archived desktop tab (exceptional maintenance only)
 
-1. Create `ui/tabs/my_tab.py` containing `class MyTabMixin`.
-2. Import and add to `PlayerSelectionUI` bases in `ui/main/roundnet_matchmaking_ui.py`:
+1. Create `archive/exe_legacy/ui/tabs/my_tab.py` containing `class MyTabMixin`.
+2. Import and add to `PlayerSelectionUI` bases in `archive/exe_legacy/ui/main/roundnet_matchmaking_ui.py`:
    ```python
    class PlayerSelectionUI(
        ...,
        MyTabMixin,
    ):
    ```
-3. Add to `FILES_TO_COPY` in `ui/main/build_exe.py`.
+3. Add to `FILES_TO_COPY` in `archive/exe_legacy/ui/main/build_exe.py`.
 4. Update `docs/UI_STRUCTURE.md`.
 
 ---

@@ -1,44 +1,46 @@
-# UI Structure
+# Legacy UI Structure (Archived)
 
-This document describes the desktop UI module layout and how the Tkinter application is composed.
+This document describes the archived desktop UI module layout and how the Tkinter application
+was composed. New UI work belongs in `webapp/`; these paths are retained only for critical
+legacy maintenance.
 
 ## Overview
 
 The UI has been split into a coordinator + tab modules architecture:
 ### main
-- `ui/main/roundnet_matchmaking_ui.py`: main orchestrator and startup entrypoint.
-- `ui/main/player_selection_ui.py`: backward-compatible wrapper entrypoint.
-- `ui/main/build_exe.py`: PyInstaller build script.
+- `archive/exe_legacy/ui/main/roundnet_matchmaking_ui.py`: main orchestrator and startup entrypoint.
+- `archive/exe_legacy/ui/main/player_selection_ui.py`: backward-compatible wrapper entrypoint.
+- `archive/exe_legacy/ui/main/build_exe.py`: PyInstaller build script.
 ### tabs
-- `ui/tabs/session_generation_tab.py`: Session Generation tab controller. Includes the **Load Existing Session** button (📂) which opens a file dialog, deserializes a saved `.pkl`, and opens the same editor/plots tabs that appear after generating a session.
-- `ui/tabs/games_editor_tab.py`: Games Editor tab controller.
-- `ui/tabs/session_games_tab.py`: Session Games tab controller.
-- `ui/tabs/plots_tabs/plots_tabs_orchestrator.py`: Plots tab controller.
-- `ui/tabs/plots_tabs/plots_happiness_tab.py`: Happiness plots tab renderer.
-- `ui/tabs/plots_tabs/plots_spectrum_tab.py`: Spectrum plots tab renderer.
-- `ui/tabs/plots_tabs/plots_team_tab.py`: Team analysis plots tab renderer.
-- `ui/tabs/plots_tabs/plots_generic_tab.py`: fallback renderer for uncategorized plots.
-- `ui/tabs/plots_tabs/plots_base_tab.py`: shared image/zoom/scroll rendering logic for plot tabs.
+- `archive/exe_legacy/ui/tabs/session_generation_tab.py`: Session Generation tab controller. Includes the **Load Existing Session** button (📂) which opens a file dialog, deserializes a saved `.pkl`, and opens the same editor/plots tabs that appear after generating a session.
+- `archive/exe_legacy/ui/tabs/games_editor_tab.py`: Games Editor tab controller.
+- `archive/exe_legacy/ui/tabs/session_games_tab.py`: Session Games tab controller.
+- `archive/exe_legacy/ui/tabs/plots_tabs/plots_tabs_orchestrator.py`: Plots tab controller.
+- `archive/exe_legacy/ui/tabs/plots_tabs/plots_happiness_tab.py`: Happiness plots tab renderer.
+- `archive/exe_legacy/ui/tabs/plots_tabs/plots_spectrum_tab.py`: Spectrum plots tab renderer.
+- `archive/exe_legacy/ui/tabs/plots_tabs/plots_team_tab.py`: Team analysis plots tab renderer.
+- `archive/exe_legacy/ui/tabs/plots_tabs/plots_generic_tab.py`: fallback renderer for uncategorized plots.
+- `archive/exe_legacy/ui/tabs/plots_tabs/plots_base_tab.py`: shared image/zoom/scroll rendering logic for plot tabs.
 ### functions
-- `ui/functions/setup_wizard.py`: first-run setup wizard and XLSX configuration flow.
-- `ui/functions/ui_helpers.py`: shared runtime helper utilities used across UI modules.
-- `ui/functions/tab_functions.py`: shared standalone tab helpers plus startup runtime helpers.
+- `archive/exe_legacy/ui/functions/setup_wizard.py`: first-run setup wizard and XLSX configuration flow.
+- `archive/exe_legacy/ui/functions/ui_helpers.py`: shared runtime helper utilities used across archived UI modules.
+- `archive/exe_legacy/ui/functions/tab_functions.py`: shared standalone tab helpers plus startup runtime helpers.
 ### legacy
-- `ui/main/player_selection_ui.py`: backward-compatible wrapper that forwards to the new orchestrator.
+- `archive/exe_legacy/ui/main/player_selection_ui.py`: historical wrapper that forwarded to the orchestrator.
 
 ## Startup Flow
 
-1. `main()` in `ui/main/roundnet_matchmaking_ui.py` runs.
-2. `_ensure_windows_tcl_env()` is called (from `ui/functions/tab_functions.py`) before creating Tk root.
-3. First-run wizard runs (from `ui/functions/setup_wizard.py`) when `xlsx/xlsx_config.json` is missing.
+1. `main()` in `archive/exe_legacy/ui/main/roundnet_matchmaking_ui.py` ran.
+2. `_ensure_windows_tcl_env()` was called (from `archive/exe_legacy/ui/functions/tab_functions.py`) before creating Tk root.
+3. First-run wizard ran (from `archive/exe_legacy/ui/functions/setup_wizard.py`) when `xlsx/xlsx_config.json` was missing.
 4. Splash window is shown while core modules are loaded lazily.
-5. `core/main.py` is loaded via `load_module` (from `ui/functions/ui_helpers.py`) and injected into tab modules.
+5. `core/main.py` was loaded via `load_module` (from `archive/exe_legacy/ui/functions/ui_helpers.py`) and injected into tab modules.
 6. `PlayerSelectionUI` is instantiated (composed from tab mixins).
 7. Main window is shown and event loop starts.
 
 ## Coordinator
 
-`PlayerSelectionUI` in `ui/main/roundnet_matchmaking_ui.py` is composed from mixins:
+`PlayerSelectionUI` in `archive/exe_legacy/ui/main/roundnet_matchmaking_ui.py` is composed from mixins:
 
 - `SessionGenerationTabMixin`
 - `GamesEditorTabMixin`
@@ -48,11 +50,13 @@ The UI has been split into a coordinator + tab modules architecture:
 
 This keeps tab logic isolated while preserving a single shared state object (`self`) across tabs.
 
-Rule of thumb: place cross-cutting runtime infrastructure helpers in `ui/functions/ui_helpers.py` (module loading, icon setup, console/progress plumbing), and place UI workflow/domain helpers in `ui/functions/tab_functions.py`.
+Rule of thumb for approved legacy work: place cross-cutting runtime infrastructure helpers in
+`archive/exe_legacy/ui/functions/ui_helpers.py`, and UI workflow/domain helpers in
+`archive/exe_legacy/ui/functions/tab_functions.py`.
 
 ## Tab Layout (visual ordering)
 
-### Session Generation tab (`ui/tabs/session_generation_tab.py`)
+### Session Generation tab (`archive/exe_legacy/ui/tabs/session_generation_tab.py`)
 
 UI build order follows top-to-bottom and left-to-right:
 
@@ -75,7 +79,7 @@ UI build order follows top-to-bottom and left-to-right:
 
 This module also contains shared responsive/font/tooltip behavior used by all tabs.
 
-### Games Editor tab (`ui/tabs/games_editor_tab.py`)
+### Games Editor tab (`archive/exe_legacy/ui/tabs/games_editor_tab.py`)
 
 Top-to-bottom:
 
@@ -93,7 +97,7 @@ Inside each round column:
 - Team B panel
 - Not Playing panel (when present)
 
-### Session Games tab (`ui/tabs/session_games_tab.py`)
+### Session Games tab (`archive/exe_legacy/ui/tabs/session_games_tab.py`)
 
 Two display modes:
 
@@ -108,16 +112,16 @@ Interactive mode right panel order:
 4. Apply Changes
 5. Reset Order
 
-### Plots tab (`ui/tabs/plots_tabs/plots_tabs_orchestrator.py`)
+### Plots tab (`archive/exe_legacy/ui/tabs/plots_tabs/plots_tabs_orchestrator.py`)
 
 The plots area is split across several modules:
 
-- `ui/tabs/plots_tabs/plots_tabs_orchestrator.py`: dispatch/orchestrator that routes each PNG by category.
-- `ui/tabs/plots_tabs/plots_happiness_tab.py`: happiness plot tabs.
-- `ui/tabs/plots_tabs/plots_spectrum_tab.py`: spectrum plot tabs.
-- `ui/tabs/plots_tabs/plots_team_tab.py`: team analysis plot tabs.
-- `ui/tabs/plots_tabs/plots_generic_tab.py`: fallback tabs for other plot files.
-- `ui/tabs/plots_tabs/plots_base_tab.py`: shared image tab rendering logic.
+- `archive/exe_legacy/ui/tabs/plots_tabs/plots_tabs_orchestrator.py`: dispatch/orchestrator that routes each PNG by category.
+- `archive/exe_legacy/ui/tabs/plots_tabs/plots_happiness_tab.py`: happiness plot tabs.
+- `archive/exe_legacy/ui/tabs/plots_tabs/plots_spectrum_tab.py`: spectrum plot tabs.
+- `archive/exe_legacy/ui/tabs/plots_tabs/plots_team_tab.py`: team analysis plot tabs.
+- `archive/exe_legacy/ui/tabs/plots_tabs/plots_generic_tab.py`: fallback tabs for other plot files.
+- `archive/exe_legacy/ui/tabs/plots_tabs/plots_base_tab.py`: shared image tab rendering logic.
 
 One tab per PNG file generated in the plots directory.
 
@@ -127,7 +131,7 @@ Each plot tab contains:
 2. Scrollable/zoomable image canvas (center)
 3. Horizontal and vertical scrollbars
 
-## Setup Wizard (`ui/functions/setup_wizard.py`)
+## Setup Wizard (`archive/exe_legacy/ui/functions/setup_wizard.py`)
 
 This file contains the dedicated first-run setup flow:
 
@@ -135,7 +139,7 @@ This file contains the dedicated first-run setup flow:
 - First-run wizard and missing-value completion dialogs.
 - XLSX writeback helper.
 
-## Shared Functions (`ui/functions/tab_functions.py`)
+## Shared Functions (`archive/exe_legacy/ui/functions/tab_functions.py`)
 
 This file centralizes standalone functions and shared constants:
 
@@ -146,7 +150,7 @@ This file centralizes standalone functions and shared constants:
 - Session Games helper: out-of-place round counting.
 - Plots helper: plot PNG file discovery.
 
-## Shared Runtime Helpers (`ui/functions/ui_helpers.py`)
+## Shared Runtime Helpers (`archive/exe_legacy/ui/functions/ui_helpers.py`)
 
 This file centralizes reusable runtime/UI infrastructure helpers used by the orchestrator and tabs, including:
 
@@ -157,13 +161,13 @@ This file centralizes reusable runtime/UI infrastructure helpers used by the orc
 
 ## Compatibility and Entry Points
 
-- Primary entrypoint: `ui.main.roundnet_matchmaking_ui:main`
-- Command: `roundnet-matchmaking`
-- Legacy module compatibility: `ui.main.player_selection_ui` forwards to the new entrypoint.
+- Historical entrypoint: `archive.exe_legacy.ui.main.roundnet_matchmaking_ui:main`
+- Current compatibility command: `roundnet-matchmaking` (reports that the desktop UI is archived)
+- `ui.main.player_selection_ui` is an archived-path placeholder, not an active wrapper.
 
 ## Build Integration
 
-`ui/main/build_exe.py` now uses:
+The historical `archive/exe_legacy/ui/main/build_exe.py` used:
 
 - `ENTRYPOINT = "ui/main/roundnet_matchmaking_ui.py"`
 
