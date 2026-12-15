@@ -30,6 +30,7 @@ env/
 # IDE / editor
 .vscode/settings.json
 .idea/
+.vscode/
 
 # Local environment files
 .env
@@ -50,6 +51,8 @@ ui/xlsx/
 fusion_xlsx/
 BUG/
 
+#confidential excel sheets
+xlsx/*.xlsx
 # Misc generated archives/logs
 *.log
 *.tmp
