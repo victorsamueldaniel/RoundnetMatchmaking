@@ -68,7 +68,7 @@ function PlayersCard({ onEdit }: { onEdit: (id: string | null) => void }) {
           onChange={(e) => setFilter(e.target.value)}
           className="min-h-10 min-w-0 flex-1 rounded-lg border border-line bg-ink px-3 text-sm"
         />
-        <Button onClick={() => onEdit(null)}>+ Addddd player</Button>
+        <Button onClick={() => onEdit(null)}>+ Add player</Button>
       </div>
       <div className="scroll-thin grid max-h-[46dvh] grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3 xl:grid-cols-4">
         {visible.map((p) => {
