@@ -6,7 +6,6 @@ matchmaking work.
 """
 
 import asyncio
-import copy
 import io
 import json
 import math
@@ -35,6 +34,13 @@ from core.algorithm import (  # noqa: E402
 )
 from core.charts import create_session_games_png  # noqa: E402
 from core.data_loader import load_players_frame  # noqa: E402
+from core.default_parameters import (  # noqa: E402
+    EXTRA_DEFAULTS,
+    SESSION_PARAM_DEFAULTS,
+    UI_DEFAULTS,
+    resolve_extra_parameters,
+    resolve_session_params,
+)
 from core.happiness_breakdown import round_breakdown  # noqa: E402
 from core.models import mean_min_max_happiness_objective  # noqa: E402
 from core.session_codec import (  # noqa: E402
@@ -44,7 +50,6 @@ from core.session_codec import (  # noqa: E402
     encode_session,
     players_dataframe,
 )
-from ui.functions.preferences_manager import _EXTRA_DEFAULTS, _UI_DEFAULTS  # noqa: E402
 from webapp.server import analysis, console  # noqa: E402
 
 console.install()
@@ -71,16 +76,6 @@ class _Cancelled(Exception):
 app = FastAPI(title="Roundnet Matchmaking")
 
 
-def _deep_merge(base, override):
-    out = copy.deepcopy(base)
-    for key, value in (override or {}).items():
-        if isinstance(value, dict) and isinstance(out.get(key), dict):
-            out[key] = _deep_merge(out[key], value)
-        else:
-            out[key] = value
-    return out
-
-
 def _clean(value):
     """Replace NaN with None so pandas values serialise as JSON."""
     if isinstance(value, float) and math.isnan(value):
@@ -97,11 +92,13 @@ class GenerateRequest(BaseModel):
     type_preferences: list[str]
     gender_preferences: list[str]
     games_per_round: int | None = Field(default=None, ge=1, le=50)
-    level_gap_tol: float = 0.7
-    lambda_weight: float = 2.0
-    percentile: float = Field(default=33, ge=0, le=100)
+    level_gap_tol: float = float(SESSION_PARAM_DEFAULTS["level_gap_tol"])
+    lambda_weight: float = float(SESSION_PARAM_DEFAULTS["lambda_weight"])
+    percentile: float = Field(
+        default=float(SESSION_PARAM_DEFAULTS["percentile"]), ge=0, le=100
+    )
     female_shift: float = 0.0
-    spectrum: bool = True
+    spectrum: bool = bool(SESSION_PARAM_DEFAULTS["spectrum"])
     availability: dict[str, list[bool]] | None = None
     preferred_pairs: list[dict] = []
     extra_parameters: dict = {}
@@ -124,8 +121,8 @@ def health():
 @app.get("/api/defaults")
 def defaults():
     return {
-        "ui": _UI_DEFAULTS,
-        "extra_parameters": _EXTRA_DEFAULTS,
+        "ui": UI_DEFAULTS,
+        "extra_parameters": EXTRA_DEFAULTS,
         "player_fields": PLAYER_FIELDS,
     }
 
@@ -305,13 +302,17 @@ def generate(request: GenerateRequest):
             f"{len(request.players)} players allow at most {len(request.players) // 4} games per round.",
         )
 
-    extra = _deep_merge(_EXTRA_DEFAULTS, request.extra_parameters)
-    first_seed = int(extra.get("first_seed", 0))
-    last_seed = int(extra.get("last_seed", 9))
+    extra, _unknown_extra = resolve_extra_parameters(
+        request.extra_parameters,
+        warn_unknown=True,
+        warn_prefix="request.extra_parameters",
+    )
+    first_seed = int(extra["first_seed"])
+    last_seed = int(extra["last_seed"])
     if last_seed < first_seed or last_seed - first_seed + 1 > MAX_SEEDS:
         raise HTTPException(422, f"Seed range must contain 1 to {MAX_SEEDS} seeds.")
 
-    if not 1 <= int(extra.get("num_iter", 435)) <= MAX_NUM_ITER:
+    if not 1 <= int(extra["num_iter"]) <= MAX_NUM_ITER:
         raise HTTPException(422, f"num_iter must be between 1 and {MAX_NUM_ITER}.")
 
     players = _apply_female_shift(request.players, request.female_shift)
@@ -330,7 +331,7 @@ def generate(request: GenerateRequest):
         if math.isfinite(level):
             roster_spread_levels_reference.append(level)
     pairs = _pairs(request.preferred_pairs)
-    params = {
+    requested_params = {
         "level_gap_tol": request.level_gap_tol,
         "games_per_round": (
             request.games_per_round if request.games_per_round is not None else "auto"
@@ -345,6 +346,11 @@ def generate(request: GenerateRequest):
         "female_shift": request.female_shift,
         "extra_parameters": extra,
     }
+    params, _unknown_params = resolve_session_params(
+        requested_params,
+        warn_unknown=True,
+        warn_prefix="request.params",
+    )
     availability = request.availability
     if not isinstance(availability, dict):
         availability = {}
@@ -389,13 +395,13 @@ def generate(request: GenerateRequest):
                     type_preferences=request.type_preferences,
                     gender_preferences=request.gender_preferences,
                     rounds_reordering=None,
-                    level_gap_tol=request.level_gap_tol,
+                    level_gap_tol=params["level_gap_tol"],
                     num_iter=params["num_iter"],
-                    lambda_weight=request.lambda_weight,
+                    lambda_weight=params["lambda_weight"],
                     objective_function=lambda x: mean_min_max_happiness_objective(
                         x,
-                        lambda_weight=request.lambda_weight,
-                        percentile=request.percentile,
+                        lambda_weight=params["lambda_weight"],
+                        percentile=int(params["percentile"]),
                     ),
                     weight_same_teammate=params["weight_same_teammate"],
                     never_met_bonus_per_player=params["never_met_bonus_per_player"],
@@ -404,7 +410,7 @@ def generate(request: GenerateRequest):
                     extra_parameters=extra,
                     first_seed=first_seed,
                     last_seed=last_seed,
-                    spectrum=request.spectrum,
+                    spectrum=bool(params["spectrum"]),
                     games_per_round_each_round=request.games_per_round
                     or len(players) // 4,
                     print_progress=bool(extra.get("print_progress", True)),
@@ -419,8 +425,8 @@ def generate(request: GenerateRequest):
                     force_preferred_pairs_in_session(
                         session,
                         pairs,
-                        lambda_weight=request.lambda_weight,
-                        score_tolerance=float(tolerance.get("score_tolerance", 0.10)),
+                        lambda_weight=params["lambda_weight"],
+                        score_tolerance=float(tolerance["score_tolerance"]),
                     )
                     apply_preferred_pairs_happiness(session, pairs)
                 document = encode_session(session, players, params, pairs, seed=seed)

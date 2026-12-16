@@ -41,16 +41,49 @@ from core.gameplay_config import (
     compute_spectrum_game,
     choose_best_spectrum,
 )
+from core.default_parameters import (
+    resolve_extra_parameters,
+    get_parameter,
+    get_default,
+)
+
+def _d(path):
+    return get_default(path)
 
 
-def _cfg_get(cfg, path, default):
-    """Return nested config value from dot path; fallback to default."""
-    cur = cfg
-    for key in path.split("."):
-        if not isinstance(cur, dict) or key not in cur:
-            return default
-        cur = cur[key]
-    return cur
+_DEFAULT_MEAN_STD_LAMBDA_WEIGHT = float(_d("runtime_defaults.objective.mean_std_lambda_weight"))
+_DEFAULT_MEAN_MIN_MAX_LAMBDA_WEIGHT = float(_d("runtime_defaults.objective.mean_min_max_lambda_weight"))
+_DEFAULT_SESSION_SCORE_LAMBDA_WEIGHT = float(_d("runtime_defaults.objective.session_score_lambda_weight"))
+_DEFAULT_OBJECTIVE_PERCENTILE = int(_d("runtime_defaults.objective.percentile"))
+_DEFAULT_SESSION_OBJECTIVE_LAMBDA_WEIGHT = float(_d("extra_parameters.objective.hyperparameters.lambda"))
+_DEFAULT_SESSION_OBJECTIVE_PERCENTILE = int(_d("extra_parameters.objective.hyperparameters.percentile"))
+_DEFAULT_ROUND_NUM_ITER = int(_d("runtime_defaults.games_round.num_iter"))
+_DEFAULT_ROUND_LEVEL_GAP_TOL = float(_d("runtime_defaults.games_round.level_gap_tol"))
+_DEFAULT_ROUND_WEIGHT_SAME_TEAMMATE = float(_d("runtime_defaults.games_round.weight_same_teammate"))
+_DEFAULT_ROUND_NEVER_MET_BONUS_PER_PLAYER = float(_d("runtime_defaults.games_round.never_met_bonus_per_player"))
+_DEFAULT_ROUND_NEVER_MET_BONUS_CAP = float(_d("runtime_defaults.games_round.never_met_bonus_cap"))
+_DEFAULT_GAME_WEIGHT_SAME_TEAMMATE = float(_d("runtime_defaults.game_of_four.weight_same_teammate"))
+_DEFAULT_SPECTRUM_PREY_OPPONENTS_MEAN_LEVEL_MULTIPLIER = float(_d("extra_parameters.game_optimization.spectrum.Prey.opponents_mean_level_multiplier"))
+_DEFAULT_SPECTRUM_CHALLENGER_OPPONENTS_MEAN_LEVEL_MULTIPLIER = float(_d("extra_parameters.game_optimization.spectrum.Challenger.opponents_mean_level_multiplier"))
+_DEFAULT_SPECTRUM_CHALLENGER_LEVEL_GAP_TOL_MULTIPLIER = float(_d("extra_parameters.game_optimization.spectrum.Challenger.level_gap_tol_multiplier"))
+_DEFAULT_SPECTRUM_EQUILIBRIST_LEVEL_GAP_TOL_MULTIPLIER = float(_d("extra_parameters.game_optimization.spectrum.Equilibrist.level_gap_tol_multiplier"))
+_DEFAULT_SPECTRUM_CLASSIST_LEVEL_GAP_TOL_MULTIPLIER = float(_d("extra_parameters.game_optimization.spectrum.Classist.level_gap_tol_multiplier"))
+_DEFAULT_SPECTRUM_CHILL_PLAYERS_CHILL_THRESHOLD = float(_d("extra_parameters.game_optimization.spectrum.Chill.players_chill_threshold"))
+_DEFAULT_NON_SPECTRUM_HIGH_LEVEL_THRESHOLD_SELF_LEVEL_MULTIPLIER = float(_d("extra_parameters.game_optimization.non_spectrum.high_level_threshold.self_level_multiplier"))
+_DEFAULT_HAPPINESS_PENALTY_SAME_PEOPLE_IN_GAME_HISTORY_WEIGHT_SAME_TEAMMATE_DIVISOR = float(_d("extra_parameters.happiness.penalties.same_people_in_game_history.weight_same_teammate_divisor"))
+_DEFAULT_HAPPINESS_PENALTY_GENDER_PREFERENCE_NOT_SATISFIED_SPECTRUM = float(_d("extra_parameters.happiness.penalties.gender_preference_not_satisfied.spectrum"))
+_DEFAULT_HAPPINESS_PENALTY_GENDER_PREFERENCE_NOT_SATISFIED_NON_SPECTRUM = float(_d("extra_parameters.happiness.penalties.gender_preference_not_satisfied.non_spectrum"))
+_DEFAULT_HAPPINESS_BONUS_MINORITY_GENDER_MIXED = float(_d("extra_parameters.happiness.bonuses.minority_gender.mixed"))
+_DEFAULT_HAPPINESS_BONUS_ABOVE_MEDIAN_LEVEL_TYPE_LEVEL = float(_d("extra_parameters.happiness.bonuses.above_median_level.type_level"))
+_DEFAULT_SESSION_AMOUNT_OF_ROUNDS = int(_d("ui.num_rounds"))
+_DEFAULT_SESSION_LEVEL_GAP_TOL = float(_d("session_params.level_gap_tol"))
+_DEFAULT_SESSION_NUM_ITER = int(_d("session_params.num_iter"))
+_DEFAULT_SESSION_SPECTRUM = bool(_d("session_params.spectrum"))
+_DEFAULT_SESSION_WEIGHT_SAME_TEAMMATE = float(_d("session_params.weight_same_teammate"))
+_DEFAULT_SESSION_NEVER_MET_BONUS_PER_PLAYER = float(_d("session_params.never_met_bonus_per_player"))
+_DEFAULT_SESSION_NEVER_MET_BONUS_CAP = float(_d("session_params.never_met_bonus_cap"))
+_DEFAULT_TYPE_PREFERENCES = list(_d("ui.round_type_preferences"))
+_DEFAULT_GENDER_PREFERENCES = list(_d("ui.round_gender_preferences"))
 
 
 def mean_happiness_objective(self):
@@ -63,7 +96,9 @@ def std_happiness_objective(self):
     return np.std([player.happiness for player in self.participants])
 
 
-def mean_std_happiness_objective(self, lambda_weight=2):
+def mean_std_happiness_objective(
+    self, lambda_weight=_DEFAULT_MEAN_STD_LAMBDA_WEIGHT
+):
     """Mean-Standard deviation happiness trade-off objective function."""
     all_happiness = [player.happiness for player in self.participants]
     happiness_mean = np.mean(all_happiness)
@@ -72,14 +107,18 @@ def mean_std_happiness_objective(self, lambda_weight=2):
     return happiness_score
 
 
-def min_happiness_objective(self, percentile=10):
+def min_happiness_objective(self, percentile=_DEFAULT_OBJECTIVE_PERCENTILE):
     """Minimum happiness (percentile) objective function."""
     all_happiness = [player.happiness for player in self.participants]
     bottom_percent = np.percentile(all_happiness, percentile)
     return np.mean(bottom_percent)
 
 
-def mean_min_max_happiness_objective(self, lambda_weight=2, percentile=10):
+def mean_min_max_happiness_objective(
+    self,
+    lambda_weight=_DEFAULT_MEAN_MIN_MAX_LAMBDA_WEIGHT,
+    percentile=_DEFAULT_OBJECTIVE_PERCENTILE,
+):
     """Mean-Minimum/Maximum happiness objective function."""
     all_happiness = [player.happiness for player in self.participants]
     happiness_mean = np.mean(all_happiness)
@@ -91,7 +130,12 @@ def mean_min_max_happiness_objective(self, lambda_weight=2, percentile=10):
     )
 
 
-def compute_session_score(players, objective_name, lambda_weight=2.4, percentile=10):
+def compute_session_score(
+    players,
+    objective_name,
+    lambda_weight=_DEFAULT_SESSION_SCORE_LAMBDA_WEIGHT,
+    percentile=_DEFAULT_OBJECTIVE_PERCENTILE,
+):
     """Compute a scalar session score from a list of Player objects and objective metadata.
 
     Parameters
@@ -123,16 +167,24 @@ def compute_session_score(players, objective_name, lambda_weight=2.4, percentile
         return float(np.std(all_h))
 
     if name == "min_happiness_objective":
-        pct = percentile if percentile is not None else 10
+        pct = percentile if percentile is not None else _DEFAULT_OBJECTIVE_PERCENTILE
         return float(np.percentile(all_h, pct))
 
     if name == "mean_std_happiness_objective":
-        lw = lambda_weight if lambda_weight is not None else 2.0
+        lw = (
+            lambda_weight
+            if lambda_weight is not None
+            else _DEFAULT_MEAN_STD_LAMBDA_WEIGHT
+        )
         return float(np.mean(all_h) - lw * np.std(all_h))
 
     # Default: mean_min_max_happiness_objective
-    lw = lambda_weight if lambda_weight is not None else 2.4
-    pct = percentile if percentile is not None else 10
+    lw = (
+        lambda_weight
+        if lambda_weight is not None
+        else _DEFAULT_SESSION_SCORE_LAMBDA_WEIGHT
+    )
+    pct = percentile if percentile is not None else _DEFAULT_OBJECTIVE_PERCENTILE
     bottom_threshold = np.percentile(all_h, pct)
     bottom_vals = [h for h in all_h if h <= bottom_threshold]
     return float(np.mean(all_h) + lw * np.mean(bottom_vals))
@@ -316,7 +368,7 @@ def _infer_objective_metadata(
     objective_function,
     default_name,
     default_lambda_weight,
-    default_percentile=10,
+    default_percentile=_DEFAULT_OBJECTIVE_PERCENTILE,
 ):
     name = _extract_callable_name(objective_function)
     if name not in _KNOWN_OBJECTIVE_FUNCTIONS:
@@ -483,7 +535,7 @@ class Player:
         players_chill,
         session_median,
         roster_spread_R=None,
-        weight_same_teammate=4,
+        weight_same_teammate=_DEFAULT_GAME_WEIGHT_SAME_TEAMMATE,
         same_teammate_penalty_applies=False,
         amount_same_people_in_game_history=0,
         spectrum=False,
@@ -494,21 +546,21 @@ class Player:
         player_level=None,
         gender_level_medians=None,
         never_met_players_in_game_count=0,
-        never_met_bonus_per_player=2,
-        never_met_bonus_cap=4,
+        never_met_bonus_per_player=_DEFAULT_ROUND_NEVER_MET_BONUS_PER_PLAYER,
+        never_met_bonus_cap=_DEFAULT_ROUND_NEVER_MET_BONUS_CAP,
         preferred_pair_bonus=0,
-        spectrum_prey_opponents_mean_level_multiplier=0.7,
-        spectrum_challenger_opponents_mean_level_multiplier=0.9,
-        spectrum_challenger_level_gap_tol_multiplier=0.5,
-        spectrum_equilibrist_level_gap_tol_multiplier=0.5,
-        spectrum_classist_level_gap_tol_multiplier=0.5,
-        spectrum_chill_players_chill_threshold=10,
-        non_spectrum_high_level_threshold_self_level_multiplier=0.85,
-        happiness_penalty_same_people_in_game_history_weight_same_teammate_divisor=2,
-        happiness_penalty_gender_preference_not_satisfied_spectrum=5,
-        happiness_penalty_gender_preference_not_satisfied_non_spectrum=2,
-        happiness_bonus_minority_gender_mixed=1,
-        happiness_bonus_above_median_level_type_level=1,
+        spectrum_prey_opponents_mean_level_multiplier=_DEFAULT_SPECTRUM_PREY_OPPONENTS_MEAN_LEVEL_MULTIPLIER,
+        spectrum_challenger_opponents_mean_level_multiplier=_DEFAULT_SPECTRUM_CHALLENGER_OPPONENTS_MEAN_LEVEL_MULTIPLIER,
+        spectrum_challenger_level_gap_tol_multiplier=_DEFAULT_SPECTRUM_CHALLENGER_LEVEL_GAP_TOL_MULTIPLIER,
+        spectrum_equilibrist_level_gap_tol_multiplier=_DEFAULT_SPECTRUM_EQUILIBRIST_LEVEL_GAP_TOL_MULTIPLIER,
+        spectrum_classist_level_gap_tol_multiplier=_DEFAULT_SPECTRUM_CLASSIST_LEVEL_GAP_TOL_MULTIPLIER,
+        spectrum_chill_players_chill_threshold=_DEFAULT_SPECTRUM_CHILL_PLAYERS_CHILL_THRESHOLD,
+        non_spectrum_high_level_threshold_self_level_multiplier=_DEFAULT_NON_SPECTRUM_HIGH_LEVEL_THRESHOLD_SELF_LEVEL_MULTIPLIER,
+        happiness_penalty_same_people_in_game_history_weight_same_teammate_divisor=_DEFAULT_HAPPINESS_PENALTY_SAME_PEOPLE_IN_GAME_HISTORY_WEIGHT_SAME_TEAMMATE_DIVISOR,
+        happiness_penalty_gender_preference_not_satisfied_spectrum=_DEFAULT_HAPPINESS_PENALTY_GENDER_PREFERENCE_NOT_SATISFIED_SPECTRUM,
+        happiness_penalty_gender_preference_not_satisfied_non_spectrum=_DEFAULT_HAPPINESS_PENALTY_GENDER_PREFERENCE_NOT_SATISFIED_NON_SPECTRUM,
+        happiness_bonus_minority_gender_mixed=_DEFAULT_HAPPINESS_BONUS_MINORITY_GENDER_MIXED,
+        happiness_bonus_above_median_level_type_level=_DEFAULT_HAPPINESS_BONUS_ABOVE_MEDIAN_LEVEL_TYPE_LEVEL,
         level_round_bonus_by_player=None,
     ):
         """Apply one game's happiness delta to this player.
@@ -723,7 +775,7 @@ class GameOfFour:
         team_B,
         type_preference=None,
         gender_preference=None,
-        weight_same_teammate=4,
+        weight_same_teammate=_DEFAULT_GAME_WEIGHT_SAME_TEAMMATE,
         preferred_pair_allowances=None,
     ):
         # Initialize the GameOfFour object with two teams and a type_preference
@@ -786,21 +838,21 @@ class GameOfFour:
         minority_gender=None,
         gender_level_medians=None,
         roster_spread_R=None,
-        never_met_bonus_per_player=2,
-        never_met_bonus_cap=4,
+        never_met_bonus_per_player=_DEFAULT_ROUND_NEVER_MET_BONUS_PER_PLAYER,
+        never_met_bonus_cap=_DEFAULT_ROUND_NEVER_MET_BONUS_CAP,
         history_cutoff_round_idx=None,
-        spectrum_prey_opponents_mean_level_multiplier=0.7,
-        spectrum_challenger_opponents_mean_level_multiplier=0.9,
-        spectrum_challenger_level_gap_tol_multiplier=0.5,
-        spectrum_equilibrist_level_gap_tol_multiplier=0.5,
-        spectrum_classist_level_gap_tol_multiplier=0.5,
-        spectrum_chill_players_chill_threshold=10,
-        non_spectrum_high_level_threshold_self_level_multiplier=0.85,
-        happiness_penalty_same_people_in_game_history_weight_same_teammate_divisor=2,
-        happiness_penalty_gender_preference_not_satisfied_spectrum=5,
-        happiness_penalty_gender_preference_not_satisfied_non_spectrum=2,
-        happiness_bonus_minority_gender_mixed=1,
-        happiness_bonus_above_median_level_type_level=1,
+        spectrum_prey_opponents_mean_level_multiplier=_DEFAULT_SPECTRUM_PREY_OPPONENTS_MEAN_LEVEL_MULTIPLIER,
+        spectrum_challenger_opponents_mean_level_multiplier=_DEFAULT_SPECTRUM_CHALLENGER_OPPONENTS_MEAN_LEVEL_MULTIPLIER,
+        spectrum_challenger_level_gap_tol_multiplier=_DEFAULT_SPECTRUM_CHALLENGER_LEVEL_GAP_TOL_MULTIPLIER,
+        spectrum_equilibrist_level_gap_tol_multiplier=_DEFAULT_SPECTRUM_EQUILIBRIST_LEVEL_GAP_TOL_MULTIPLIER,
+        spectrum_classist_level_gap_tol_multiplier=_DEFAULT_SPECTRUM_CLASSIST_LEVEL_GAP_TOL_MULTIPLIER,
+        spectrum_chill_players_chill_threshold=_DEFAULT_SPECTRUM_CHILL_PLAYERS_CHILL_THRESHOLD,
+        non_spectrum_high_level_threshold_self_level_multiplier=_DEFAULT_NON_SPECTRUM_HIGH_LEVEL_THRESHOLD_SELF_LEVEL_MULTIPLIER,
+        happiness_penalty_same_people_in_game_history_weight_same_teammate_divisor=_DEFAULT_HAPPINESS_PENALTY_SAME_PEOPLE_IN_GAME_HISTORY_WEIGHT_SAME_TEAMMATE_DIVISOR,
+        happiness_penalty_gender_preference_not_satisfied_spectrum=_DEFAULT_HAPPINESS_PENALTY_GENDER_PREFERENCE_NOT_SATISFIED_SPECTRUM,
+        happiness_penalty_gender_preference_not_satisfied_non_spectrum=_DEFAULT_HAPPINESS_PENALTY_GENDER_PREFERENCE_NOT_SATISFIED_NON_SPECTRUM,
+        happiness_bonus_minority_gender_mixed=_DEFAULT_HAPPINESS_BONUS_MINORITY_GENDER_MIXED,
+        happiness_bonus_above_median_level_type_level=_DEFAULT_HAPPINESS_BONUS_ABOVE_MEDIAN_LEVEL_TYPE_LEVEL,
         level_round_bonus_by_player=None,
     ):
         """Update happiness for all players in the game, with penalty for repeated teammates and opponents"""
@@ -894,16 +946,15 @@ class GameOfFour:
 
 
 # %%
-###################################################################################
-#                                                                                 #
-# #######  #####  #     # #######  ###### ######  ####### #     # ##    # #####   #
-# #       #     # ##   ## #       #       #     # #     # #     # # #   # #    #  #
-# #  #### ####### #  #  # #######  ####   ######  #     # #     # #  #  # #     # #
-# #     # #     # #     # #             # #   ##  #     # #     # #   # # #    #  #
-# ####### #     # #     # ####### ######  #    ## ####### ####### #    ## #####   #
-#                                                                                 #
-###################################################################################
-# %%
+################################################################################
+###                                                                         ####
+### ####### #######  #####  #     # ####### ####### ####### #     # ####### ####
+###    #    #       #     # ##   ## #     # #          #    #     # #     # ####
+###    #    ####### ####### #  #  # #     # #####      #    #  #  # #     # ####
+###    #    #       #     # #     # #     # #          #    ##   ## #     # ####
+###    #    ####### #     # #     # ####### #          #    #     # ####### ####
+###                                                                         ####
+################################################################################
 class GamesRound:
     """Builds and stores one round of games for the currently available players.
 
@@ -926,16 +977,18 @@ class GamesRound:
         amount_of_games=None,
         type_preference=None,
         gender_preference=None,
-        num_iter=40,
-        level_gap_tol=0.5,
-        objective_function=lambda x: mean_std_happiness_objective(x, lambda_weight=2),
-        weight_same_teammate=5,
+        num_iter=_DEFAULT_ROUND_NUM_ITER,
+        level_gap_tol=_DEFAULT_ROUND_LEVEL_GAP_TOL,
+        objective_function=lambda x: mean_std_happiness_objective(
+            x, lambda_weight=_DEFAULT_MEAN_STD_LAMBDA_WEIGHT
+        ),
+        weight_same_teammate=_DEFAULT_ROUND_WEIGHT_SAME_TEAMMATE,
         seed=None,
         spectrum=False,
         minority_gender=None,
         gender_level_medians=None,
-        never_met_bonus_per_player=2,
-        never_met_bonus_cap=4,
+        never_met_bonus_per_player=_DEFAULT_ROUND_NEVER_MET_BONUS_PER_PLAYER,
+        never_met_bonus_cap=_DEFAULT_ROUND_NEVER_MET_BONUS_CAP,
         preferred_pair_allowances=None,
         game_optimization=None,
         happiness=None,
@@ -989,6 +1042,10 @@ class GamesRound:
         self.preferred_pair_allowances = normalize_preferred_pair_allowances(
             preferred_pair_allowances
         )
+        self.extra_parameters = {
+            "game_optimization": game_optimization or {},
+            "happiness": happiness or {},
+        }
         self.game_optimization = game_optimization or {}
         self.happiness_config = happiness or {}
         self._params = self._resolve_params()
@@ -1050,8 +1107,8 @@ class GamesRound:
         objective_metadata = _infer_objective_metadata(
             getattr(self, "objective_function", None),
             default_name="mean_std_happiness_objective",
-            default_lambda_weight=2,
-            default_percentile=10,
+            default_lambda_weight=_DEFAULT_MEAN_STD_LAMBDA_WEIGHT,
+            default_percentile=_DEFAULT_OBJECTIVE_PERCENTILE,
         )
         state["_objective_function_name"] = objective_metadata["name"]
         state["_objective_lambda_weight"] = objective_metadata["lambda_weight"]
@@ -1074,8 +1131,8 @@ class GamesRound:
         ) = _restore_objective_from_metadata(
             objective_name=func_name,
             default_name="mean_std_happiness_objective",
-            default_lambda_weight=2,
-            default_percentile=10,
+            default_lambda_weight=_DEFAULT_MEAN_STD_LAMBDA_WEIGHT,
+            default_percentile=_DEFAULT_OBJECTIVE_PERCENTILE,
             lambda_weight=lambda_weight,
             percentile=percentile,
         )
@@ -1100,75 +1157,48 @@ class GamesRound:
 
     def _resolve_params(self):
         """Resolve all config values from game_optimization and happiness_config once."""
-        go = self.game_optimization or {}
-        hc = self.happiness_config or {}
-        level_round_level_up_to = _cfg_get(
-            go, "games_by_level._level_sorter.round_level_up_to", None
+        extra = getattr(self, "extra_parameters", None) or {}
+        go = get_parameter(extra, "game_optimization")
+        hc = get_parameter(extra, "happiness")
+        level_round_level_up_to = go["games_by_level"]["_level_sorter"].get(
+            "round_level_up_to"
         )
         if level_round_level_up_to is None:
-            legacy_round_factor = _cfg_get(
-                go, "games_by_level._level_sorter.round_factor", None
+            legacy_round_factor = go["games_by_level"]["_level_sorter"].get(
+                "round_factor"
             )
-            try:
+            if isinstance(legacy_round_factor, (int, float)):
                 legacy_round_factor = float(legacy_round_factor)
-            except (TypeError, ValueError):
+            else:
                 legacy_round_factor = None
             if legacy_round_factor is not None and legacy_round_factor > 1:
                 level_round_level_up_to = 1.0 / legacy_round_factor
             elif legacy_round_factor is not None and legacy_round_factor <= 1:
                 level_round_level_up_to = 0.0
             else:
-                level_round_level_up_to = 0.5
+                level_round_level_up_to = get_default(
+                    "extra_parameters.game_optimization.games_by_level._level_sorter.round_level_up_to"
+                )
         return {
-            "spectrum_prey_opponents_mean_level_multiplier": _cfg_get(
-                go, "spectrum.Prey.opponents_mean_level_multiplier", 0.7
-            ),
-            "spectrum_challenger_opponents_mean_level_multiplier": _cfg_get(
-                go, "spectrum.Challenger.opponents_mean_level_multiplier", 0.9
-            ),
-            "spectrum_challenger_level_gap_tol_multiplier": _cfg_get(
-                go, "spectrum.Challenger.level_gap_tol_multiplier", 0.5
-            ),
-            "spectrum_equilibrist_level_gap_tol_multiplier": _cfg_get(
-                go, "spectrum.Equilibrist.level_gap_tol_multiplier", 0.5
-            ),
-            "spectrum_classist_level_gap_tol_multiplier": _cfg_get(
-                go, "spectrum.Classist.level_gap_tol_multiplier", 0.5
-            ),
-            "spectrum_chill_players_chill_threshold": _cfg_get(
-                go, "spectrum.Chill.players_chill_threshold", 10
-            ),
-            "non_spectrum_high_level_threshold_self_level_multiplier": _cfg_get(
-                go, "non_spectrum.high_level_threshold.self_level_multiplier", 0.85
-            ),
-            "happiness_penalty_same_people_in_game_history_weight_same_teammate_divisor": _cfg_get(
-                hc,
-                "penalties.same_people_in_game_history.weight_same_teammate_divisor",
-                2,
-            ),
-            "happiness_penalty_gender_preference_not_satisfied_spectrum": _cfg_get(
-                hc, "penalties.gender_preference_not_satisfied.spectrum", 5
-            ),
-            "happiness_penalty_gender_preference_not_satisfied_non_spectrum": _cfg_get(
-                hc, "penalties.gender_preference_not_satisfied.non_spectrum", 2
-            ),
-            "happiness_bonus_minority_gender_mixed": _cfg_get(
-                hc, "bonuses.minority_gender.mixed", 1
-            ),
-            "happiness_bonus_above_median_level_type_level": _cfg_get(
-                hc, "bonuses.above_median_level.type_level", 1
-            ),
+            "spectrum_prey_opponents_mean_level_multiplier": go["spectrum"]["Prey"]["opponents_mean_level_multiplier"],
+            "spectrum_challenger_opponents_mean_level_multiplier": go["spectrum"]["Challenger"]["opponents_mean_level_multiplier"],
+            "spectrum_challenger_level_gap_tol_multiplier": go["spectrum"]["Challenger"]["level_gap_tol_multiplier"],
+            "spectrum_equilibrist_level_gap_tol_multiplier": go["spectrum"]["Equilibrist"]["level_gap_tol_multiplier"],
+            "spectrum_classist_level_gap_tol_multiplier": go["spectrum"]["Classist"]["level_gap_tol_multiplier"],
+            "spectrum_chill_players_chill_threshold": go["spectrum"]["Chill"]["players_chill_threshold"],
+            "non_spectrum_high_level_threshold_self_level_multiplier": go["non_spectrum"]["high_level_threshold"]["self_level_multiplier"],
+            "happiness_penalty_same_people_in_game_history_weight_same_teammate_divisor": hc["penalties"]["same_people_in_game_history"]["weight_same_teammate_divisor"],
+            "happiness_penalty_gender_preference_not_satisfied_spectrum": hc["penalties"]["gender_preference_not_satisfied"]["spectrum"],
+            "happiness_penalty_gender_preference_not_satisfied_non_spectrum": hc["penalties"]["gender_preference_not_satisfied"]["non_spectrum"],
+            "happiness_bonus_minority_gender_mixed": hc["bonuses"]["minority_gender"]["mixed"],
+            "happiness_bonus_above_median_level_type_level": hc["bonuses"]["above_median_level"]["type_level"],
             "team_combo_cap": max(
                 1,
-                int(_cfg_get(go, "generate_all_game_combinations.max_team_combos", 3)),
+                int(go["generate_all_game_combinations"]["max_team_combos"]),
             ),
             "level_sorter_round_level_up_to": level_round_level_up_to,
-            "level_sorter_max_noise_factor": _cfg_get(
-                go, "games_by_level._level_sorter.max_noise_factor", 0.2
-            ),
-            "games_by_level_not_playing_level_priority_strength": _cfg_get(
-                go, "games_by_level.not_playing.level_priority_strength", 1
-            ),
+            "level_sorter_max_noise_factor": go["games_by_level"]["_level_sorter"]["max_noise_factor"],
+            "games_by_level_not_playing_level_priority_strength": go["games_by_level"]["not_playing"]["level_priority_strength"],
         }
 
     def _happiness_update_kwargs(self, seed, level_gap_tol, spectrum):
@@ -1576,6 +1606,8 @@ class GamesRound:
         else:
             preference_type = self.type_preference
             kwargs = {}
+        if not isinstance(kwargs, dict):
+            kwargs = {}
         self.level_round_bonus_by_player = {}
         if preference_type == "balanced":
 
@@ -1632,7 +1664,9 @@ class GamesRound:
         people_playing,
         level_gap_tol,
         spectrum,
-        objective_function=lambda x: mean_std_happiness_objective(x, lambda_weight=2),
+        objective_function=lambda x: mean_std_happiness_objective(
+            x, lambda_weight=_DEFAULT_MEAN_STD_LAMBDA_WEIGHT
+        ),
         seed=None,
         **kwargs,
     ):
@@ -2563,11 +2597,10 @@ if __name__ == "__main__":
 #  ###### ####### ####### ####### ####### ######  ####### #     # ##    # #####    ###### #
 # #       #          #    #     # #       #     # #     # #     # # #   # #    #  #       #
 #  ####   #######    #    #     # #####   ######  #     # #     # #  #  # #     #  ####   #
-#       # #          #    #     # #       #   ##  #     # #     # #   # # #    #        # #
+#       # #     #    #    #     # #       #   ##  #     # #     # #   # # #    #  #   ##  #
 # ######  #######    #    ####### #       #    ## ####### ####### #    ## #####   ######  #
 #                                                                                         #
 ###########################################################################################
-
 
 class SessionOfRounds:
     """High-level session orchestrator spanning multiple rounds.
@@ -2585,23 +2618,25 @@ class SessionOfRounds:
     def __init__(
         self,
         list_of_players,
-        amount_of_rounds=4,
+        amount_of_rounds=_DEFAULT_SESSION_AMOUNT_OF_ROUNDS,
         player_round_availability=None,
         roster_spread_levels_reference=None,
         games_per_round_each_round=None,
         players_per_team_each_round=None,
-        type_preferences=["balanced", "balanced", "level", "level"],
-        gender_preferences=["open", "mixed", "mixed", "open"],
+        type_preferences=_DEFAULT_TYPE_PREFERENCES,
+        gender_preferences=_DEFAULT_GENDER_PREFERENCES,
         rounds_reordering=None,
-        level_gap_tol=0.7,
-        num_iter=435,
-        spectrum=True,
+        level_gap_tol=_DEFAULT_SESSION_LEVEL_GAP_TOL,
+        num_iter=_DEFAULT_SESSION_NUM_ITER,
+        spectrum=_DEFAULT_SESSION_SPECTRUM,
         objective_function=lambda x: mean_min_max_happiness_objective(
-            x, lambda_weight=2.4
+            x,
+            lambda_weight=_DEFAULT_SESSION_OBJECTIVE_LAMBDA_WEIGHT,
+            percentile=_DEFAULT_SESSION_OBJECTIVE_PERCENTILE,
         ),
-        weight_same_teammate=5,
-        never_met_bonus_per_player=2,
-        never_met_bonus_cap=4,
+        weight_same_teammate=_DEFAULT_SESSION_WEIGHT_SAME_TEAMMATE,
+        never_met_bonus_per_player=_DEFAULT_SESSION_NEVER_MET_BONUS_PER_PLAYER,
+        never_met_bonus_cap=_DEFAULT_SESSION_NEVER_MET_BONUS_CAP,
         preferred_pair_allowances=None,
         extra_parameters=None,
         prioritize_level_rounds=True,
@@ -2636,7 +2671,11 @@ class SessionOfRounds:
         self.preferred_pair_allowances = normalize_preferred_pair_allowances(
             preferred_pair_allowances
         )
-        self.extra_parameters = extra_parameters or {}
+        self.extra_parameters, _unknown_extra = resolve_extra_parameters(
+            extra_parameters,
+            warn_unknown=True,
+            warn_prefix="SessionOfRounds.extra_parameters",
+        )
         self.game_optimization = self.extra_parameters.get("game_optimization", {})
         self.happiness_config = self.extra_parameters.get("happiness", {})
         self.prioritize_level_rounds = prioritize_level_rounds
@@ -2707,8 +2746,8 @@ class SessionOfRounds:
         objective_metadata = _infer_objective_metadata(
             getattr(self, "objective_function", None),
             default_name="mean_min_max_happiness_objective",
-            default_lambda_weight=2.4,
-            default_percentile=10,
+            default_lambda_weight=_DEFAULT_SESSION_OBJECTIVE_LAMBDA_WEIGHT,
+            default_percentile=_DEFAULT_OBJECTIVE_PERCENTILE,
         )
         state["_objective_function_name"] = objective_metadata["name"]
         state["_objective_lambda_weight"] = objective_metadata["lambda_weight"]
@@ -2725,7 +2764,7 @@ class SessionOfRounds:
 
         # Legacy compatibility: historical std-marker restores std with lambda=2.
         if func_name == "mean_std_happiness_objective" and lambda_weight is None:
-            lambda_weight = 2
+            lambda_weight = _DEFAULT_MEAN_STD_LAMBDA_WEIGHT
 
         self.__dict__.update(state)
 
@@ -2737,8 +2776,8 @@ class SessionOfRounds:
         ) = _restore_objective_from_metadata(
             objective_name=func_name,
             default_name="mean_min_max_happiness_objective",
-            default_lambda_weight=2.4,
-            default_percentile=10,
+            default_lambda_weight=_DEFAULT_SESSION_OBJECTIVE_LAMBDA_WEIGHT,
+            default_percentile=_DEFAULT_OBJECTIVE_PERCENTILE,
             lambda_weight=lambda_weight,
             percentile=percentile,
         )
@@ -3092,12 +3131,12 @@ class SessionOfRounds:
     # %%
     ################################################################################
     #####                                                                      #####
-    ##### ####### ######  ####### ##    # #######       #####  #     # #     # #####
-    ##### #     # #     #    #    # #   #    #         #     # #     #  #   #  #####
-    ##### ####### ######     #    #  #  #    #         ####### #     #    #    #####
-    ##### #       #   ##     #    #   # #    #         #     # #     #  #   #  #####
-    ##### #       #    ## ####### #    ##    #         #     # ####### #     # #####
-    #####                                                                      #####
+    ##### ####### ######  ####### ##    # #######      #     #  #####  ####### ##    # #
+    #     # #     # #     #    #    # #   #    #         ##   ## #     #    #    # #   # #
+    # ####### ######     #    #  #  # ######    #         #  #  # #######    #    #  #  # #
+    # #       #   ##     #    #   # #    #    #         #     # #     #    #    #   # # #
+    # #       #    ## ####### #    ##    #    #         #     # #     # ####### #    ## #
+    #                                                                              #
     ################################################################################
 
     def count_all_pairs(self, order_num_list=None):
@@ -3510,6 +3549,7 @@ class SessionOfRounds:
         least_happy_players = sorted(self.players, key=lambda p: p.happiness)[:3]
 
         happiest_header = "\nHappiest players:"
+       
         output.append(happiest_header)
         colored_output.append(
             Colors.OKGREEN + Colors.BOLD + happiest_header + Colors.ENDC
@@ -4027,25 +4067,3 @@ class SessionOfRounds:
             self.rounds[round_idx].recalculate_happiness(round_idx=round_idx)
 
         self.recalculate_session_statistics()
-
-    # example usage:
-    # current_date = datetime.datetime.now().strftime("%d_%m_%Y")
-    # save_session_of_rounds(session_of_rounds, current_date)
-    # Load:
-    # session_of_rounds = load_session(f"sessions/{current_date}/session_of_rounds_{current_date}.pkl")
-
-
-# %%
-################################################################################
-################################################################################
-################################################################################
-###############################                 ################################
-###############################  #####  #   #  ################################
-############################### #        ###   ################################
-###############################  ####     #    ################################
-###############################      #    #    ################################
-############################### #####     #    ################################
-###############################                 ################################
-################################################################################
-################################################################################
-################################################################################

@@ -14,6 +14,7 @@ import pandas as pd
 import random
 
 from core.algorithm import apply_preferred_pairs_happiness
+from core.default_parameters import SESSION_PARAM_DEFAULTS, resolve_session_params
 from core.models import (
     GameOfFour,
     GamesRound,
@@ -39,18 +40,7 @@ PLAYER_FIELDS = [
     "Classist",
 ]
 
-DEFAULT_PARAMS = {
-    "level_gap_tol": 0.7,
-    "games_per_round": "auto",
-    "num_iter": 435,
-    "lambda_weight": 2.0,
-    "percentile": 33,
-    "weight_same_teammate": 5,
-    "never_met_bonus_per_player": 2,
-    "never_met_bonus_cap": 4,
-    "spectrum": True,
-    "extra_parameters": {},
-}
+DEFAULT_PARAMS = dict(SESSION_PARAM_DEFAULTS)
 
 
 def players_dataframe(players):
@@ -73,7 +63,7 @@ def players_dataframe(players):
 
 def encode_session(session, players, params, preferred_pairs, seed=None):
     """Return the JSON document for a generated or edited session."""
-    params = dict(params or {})
+    params, _unknown = resolve_session_params(params)
     games_per_round_pref = getattr(session, "_games_per_round_preference", None)
     if games_per_round_pref is not None:
         params.setdefault("games_per_round", games_per_round_pref)
@@ -242,13 +232,15 @@ def _pairs_from_document(doc):
 def decode_session(doc):
     """Rebuild a SessionOfRounds from a document and recompute all happiness."""
     random.seed(0)
-    params = {**DEFAULT_PARAMS, **(doc.get("params") or {})}
+    params, _unknown = resolve_session_params(
+        doc.get("params"), warn_unknown=True, warn_prefix="document.params"
+    )
     extra = params.get("extra_parameters") or {}
     df = players_dataframe(doc["players"])
     players = [Player(df.loc[pid]) for pid in df.index]
     by_name = {p.name: p for p in players}
     lambda_weight = float(params["lambda_weight"])
-    percentile = float(params["percentile"])
+    percentile = int(params["percentile"])
 
     def objective(x):
         return mean_min_max_happiness_objective(

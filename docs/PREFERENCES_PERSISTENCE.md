@@ -2,9 +2,33 @@
 
 Describes how user-configurable parameters are saved and restored across sessions.
 
+Canonical defaults now live in [core/default_parameters.json](../core/default_parameters.json)
+and are loaded through [core/default_parameters.py](../core/default_parameters.py).
+
 ---
 
 ## Overview
+
+## Active webapp path (primary)
+
+- Browser preferences are persisted per browser in local storage (`roundnet-matchmaking` key).
+- Backend defaults and merge rules come from [core/default_parameters.json](../core/default_parameters.json).
+- Generation request overrides are merged via `resolve_extra_parameters()` and `resolve_session_params()` in
+  [core/default_parameters.py](../core/default_parameters.py).
+- Runtime code reads canonical values through generic accessors (`get_default()` and `get_parameter()`),
+  so adding a new JSON parameter does not require adding mirrored fallback literals in core modules.
+- Unknown override keys are warned and ignored (server log warning), preserving stability.
+- Saved session documents store the full resolved `params` object (including resolved `extra_parameters`) for replay consistency.
+
+Merge precedence in active webapp flow:
+
+1. Canonical defaults from [core/default_parameters.json](../core/default_parameters.json)
+2. Per-browser UI overrides (local storage)
+3. Request payload overrides from the active run
+
+## Legacy desktop path (archived)
+
+The JSON files under `ui/user_preferences/` remain documented below for archived desktop compatibility.
 
 Four JSON files under `ui/user_preferences/` form two pairs — one for UI-accessible
 parameters and one for non-UI generation knobs:
@@ -76,7 +100,7 @@ app. `extra_parameters.json` is the stable baseline read once at startup.
 
 Advanced expert knobs are nested and use script terminology to mirror call sites:
 
-- `game_optimization.games_by_level._level_sorter.sd_of_randomizer` (default `0.1`)
+- `game_optimization.games_by_level._level_sorter.max_noise_factor` (default `0.1`)
 - `game_optimization.games_by_level._level_sorter.round_level_up_to` (default `0.5`; rounds each level up to the next multiple before noise, e.g. `3.26 -> 3.5`, `4.5 -> 4.5`)
 - `game_optimization.games_by_level.not_playing.level_priority_strength` (default `1`) — how strongly level rounds keep higher-level players active; `0` falls back toward the old happiness-first sit-out tie-break
 - `game_optimization.generate_all_game_combinations.max_team_combos` (default `3`)

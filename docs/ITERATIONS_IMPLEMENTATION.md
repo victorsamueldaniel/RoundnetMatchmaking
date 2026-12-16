@@ -19,6 +19,7 @@ Included:
 - Domain model logic in [core/models.py](../core/models.py)
 - Archived desktop controls and orchestration are retained in [archive/exe_legacy/ui/tabs/session_generation_tab.py](../archive/exe_legacy/ui/tabs/session_generation_tab.py); new UI behavior belongs in `webapp/`.
 - Current docs/tests claims in [docs/ITERATIONS_IMPLEMENTATION.md](./ITERATIONS_IMPLEMENTATION.md), [tests/test_iterations.py](../tests/test_iterations.py), and [tests/test_post_processing.py](../tests/test_post_processing.py)
+- Central default parameter source in [core/default_parameters.json](../core/default_parameters.json) and resolver logic in [core/default_parameters.py](../core/default_parameters.py)
 
 Not included:
 

@@ -3,6 +3,7 @@
 import numpy as np
 from types import SimpleNamespace
 
+from core.default_parameters import get_default
 from core.models import (
     Player,
     SessionOfRounds,
@@ -56,21 +57,21 @@ def _score_players_with_objective(
 
 def run_session_generation_with_seed_optimization(
     df,
-    amount_of_rounds=4,
+    amount_of_rounds=int(get_default("ui.num_rounds")),
     player_round_availability=None,
     roster_spread_levels_reference=None,
     type_preferences=None,
     gender_preferences=None,
     rounds_reordering=None,
-    level_gap_tol=1.1,
-    num_iter=435,
-    lambda_weight=2.4,
-    weight_same_teammate=5,
-    never_met_bonus_per_player=2,
-    never_met_bonus_cap=4,
-    first_seed=0,
-    last_seed=9,
-    spectrum=True,
+    level_gap_tol=float(get_default("session_params.level_gap_tol")),
+    num_iter=int(get_default("session_params.num_iter")),
+    lambda_weight=float(get_default("extra_parameters.objective.hyperparameters.lambda")),
+    weight_same_teammate=float(get_default("session_params.weight_same_teammate")),
+    never_met_bonus_per_player=float(get_default("session_params.never_met_bonus_per_player")),
+    never_met_bonus_cap=float(get_default("session_params.never_met_bonus_cap")),
+    first_seed=int(get_default("extra_parameters.first_seed")),
+    last_seed=int(get_default("extra_parameters.last_seed")),
+    spectrum=bool(get_default("session_params.spectrum")),
     games_per_round_each_round=None,
     preferred_pairs=None,
     objective_function=None,
@@ -137,11 +138,11 @@ def run_session_generation_with_seed_optimization(
 
     # Set default type preferences if not provided
     if type_preferences is None:
-        type_preferences = ["balanced", "balanced", "level", "level"]
+        type_preferences = list(get_default("ui.round_type_preferences"))
 
     # Set default gender preferences if not provided
     if gender_preferences is None:
-        gender_preferences = ["open", "mixed", "mixed", "open"]
+        gender_preferences = list(get_default("ui.round_gender_preferences"))
 
     session_of_rounds = None
     chosen_seed = None

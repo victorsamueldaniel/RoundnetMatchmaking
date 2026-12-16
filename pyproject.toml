@@ -63,6 +63,7 @@ include = ["core*", "ui*"]
 exclude = ["tests*", "archive*", "fusion_xlsx*"]
 
 [tool.setuptools.package-data]
+core = ["default_parameters.json"]
 ui = ["*.png", "*.ico"]
 
 [tool.pytest.ini_options]

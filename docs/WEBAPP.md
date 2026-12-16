@@ -30,6 +30,9 @@ Open http://localhost:8000. On a phone connected to the same network, start uvic
 The server is stateless: players, settings, advanced parameters, and recent sessions stay in the
 browser unless you export them.
 
+Default runtime parameters are centralized in [core/default_parameters.json](../core/default_parameters.json).
+The API resolves overrides through [core/default_parameters.py](../core/default_parameters.py).
+
 For frontend development with hot reload, run the API and the Vite dev server side by side:
 
 Terminal 1, repo root:
@@ -78,6 +81,7 @@ core/ engine: generation, happiness, charts data, Excel and PNG export
 - A generation stops at the next seed when the browser disconnects.
 - Inputs are bounded (200 players, 20 rounds, 30 seeds, `num_iter` up to 2000, 5 MB Excel files),
   and session documents are validated before use (unknown or repeated players, invalid levels).
+- Unknown parameter keys in override payloads are ignored with warnings, so malformed client overrides do not break generation.
 
 ## Release notes context
 
@@ -155,6 +159,8 @@ Loading a JSON document cannot run code, unlike `pickle.load`.
 | `POST /api/sessions/png` | session games image |
 
 ## Screens and parity with the desktop app
+
+Settings and advanced parameters are persisted per browser (local storage), then merged on each generation request with centralized defaults from [core/default_parameters.json](../core/default_parameters.json).
 
 | Desktop | Web |
 |---|---|
