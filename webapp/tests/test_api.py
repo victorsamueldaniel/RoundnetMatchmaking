@@ -62,11 +62,30 @@ def test_parse_normalises_names(players):
     assert players[0]["Prey"] == 3
 
 
+def test_defaults_include_resolved_extra_parameters():
+    response = client.get("/api/defaults")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    extra = response.json()["extra_parameters"]
+    assert isinstance(extra["weight_same_teammate"], (int, float))
+    assert isinstance(extra["num_iter"], int)
+    assert extra["never_met_bonus_per_player"] == 2
+    assert extra["never_met_bonus_cap"] == 4
+    assert extra["happiness"]["level_round_play_priority"] == 1.0
+    assert isinstance(extra["happiness"]["lambda_weight"], (int, float))
+    assert isinstance(extra["happiness"]["percentile"], (int, float))
+
+
 def test_generate_streams_progress_and_result(generated):
     kinds = [e["type"] for e in generated]
     assert kinds.count("progress") == 2
     assert kinds[-1] == "result"
     assert generated[-1]["document"]["params"]["games_per_round"] == "auto"
+    resolved_extra = generated[-1]["document"]["params"]["extra_parameters"]
+    assert resolved_extra["num_iter"] == 40
+    assert "weight_same_teammate" in resolved_extra
+    assert "never_met_bonus_per_player" in resolved_extra
+    assert "never_met_bonus_cap" in resolved_extra
     view = generated[-1]["view"]
     assert len(view["rounds"]) == 3
     assert view["charts"]["team"]["partner_edges"]

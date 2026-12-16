@@ -43,7 +43,6 @@ from core.gameplay_config import (
 )
 from core.default_parameters import (
     resolve_extra_parameters,
-    get_parameter,
     get_default,
 )
 
@@ -51,18 +50,18 @@ def _d(path):
     return get_default(path)
 
 
-_DEFAULT_MEAN_STD_LAMBDA_WEIGHT = float(_d("runtime_defaults.objective.mean_std_lambda_weight"))
-_DEFAULT_MEAN_MIN_MAX_LAMBDA_WEIGHT = float(_d("runtime_defaults.objective.mean_min_max_lambda_weight"))
-_DEFAULT_SESSION_SCORE_LAMBDA_WEIGHT = float(_d("runtime_defaults.objective.session_score_lambda_weight"))
-_DEFAULT_OBJECTIVE_PERCENTILE = int(_d("runtime_defaults.objective.percentile"))
-_DEFAULT_SESSION_OBJECTIVE_LAMBDA_WEIGHT = float(_d("extra_parameters.objective.hyperparameters.lambda"))
-_DEFAULT_SESSION_OBJECTIVE_PERCENTILE = int(_d("extra_parameters.objective.hyperparameters.percentile"))
-_DEFAULT_ROUND_NUM_ITER = int(_d("runtime_defaults.games_round.num_iter"))
-_DEFAULT_ROUND_LEVEL_GAP_TOL = float(_d("runtime_defaults.games_round.level_gap_tol"))
-_DEFAULT_ROUND_WEIGHT_SAME_TEAMMATE = float(_d("runtime_defaults.games_round.weight_same_teammate"))
-_DEFAULT_ROUND_NEVER_MET_BONUS_PER_PLAYER = float(_d("runtime_defaults.games_round.never_met_bonus_per_player"))
-_DEFAULT_ROUND_NEVER_MET_BONUS_CAP = float(_d("runtime_defaults.games_round.never_met_bonus_cap"))
-_DEFAULT_GAME_WEIGHT_SAME_TEAMMATE = float(_d("runtime_defaults.game_of_four.weight_same_teammate"))
+_DEFAULT_MEAN_STD_LAMBDA_WEIGHT = float(_d("extra_parameters.happiness.lambda_weight"))
+_DEFAULT_MEAN_MIN_MAX_LAMBDA_WEIGHT = float(_d("extra_parameters.happiness.lambda_weight"))
+_DEFAULT_SESSION_SCORE_LAMBDA_WEIGHT = float(_d("extra_parameters.happiness.lambda_weight"))
+_DEFAULT_OBJECTIVE_PERCENTILE = int(_d("extra_parameters.happiness.percentile"))
+_DEFAULT_SESSION_OBJECTIVE_LAMBDA_WEIGHT = float(_d("extra_parameters.happiness.lambda_weight"))
+_DEFAULT_SESSION_OBJECTIVE_PERCENTILE = int(_d("extra_parameters.happiness.percentile"))
+_DEFAULT_ROUND_NUM_ITER = int(_d("extra_parameters.num_iter"))
+_DEFAULT_ROUND_LEVEL_GAP_TOL = float(_d("session_params.level_gap_tol"))
+_DEFAULT_ROUND_WEIGHT_SAME_TEAMMATE = float(_d("extra_parameters.weight_same_teammate"))
+_DEFAULT_ROUND_NEVER_MET_BONUS_PER_PLAYER = float(_d("extra_parameters.never_met_bonus_per_player"))
+_DEFAULT_ROUND_NEVER_MET_BONUS_CAP = float(_d("extra_parameters.never_met_bonus_cap"))
+_DEFAULT_GAME_WEIGHT_SAME_TEAMMATE = float(_d("extra_parameters.weight_same_teammate"))
 _DEFAULT_SPECTRUM_PREY_OPPONENTS_MEAN_LEVEL_MULTIPLIER = float(_d("extra_parameters.game_optimization.spectrum.Prey.opponents_mean_level_multiplier"))
 _DEFAULT_SPECTRUM_CHALLENGER_OPPONENTS_MEAN_LEVEL_MULTIPLIER = float(_d("extra_parameters.game_optimization.spectrum.Challenger.opponents_mean_level_multiplier"))
 _DEFAULT_SPECTRUM_CHALLENGER_LEVEL_GAP_TOL_MULTIPLIER = float(_d("extra_parameters.game_optimization.spectrum.Challenger.level_gap_tol_multiplier"))
@@ -77,11 +76,11 @@ _DEFAULT_HAPPINESS_BONUS_MINORITY_GENDER_MIXED = float(_d("extra_parameters.happ
 _DEFAULT_HAPPINESS_BONUS_ABOVE_MEDIAN_LEVEL_TYPE_LEVEL = float(_d("extra_parameters.happiness.bonuses.above_median_level.type_level"))
 _DEFAULT_SESSION_AMOUNT_OF_ROUNDS = int(_d("ui.num_rounds"))
 _DEFAULT_SESSION_LEVEL_GAP_TOL = float(_d("session_params.level_gap_tol"))
-_DEFAULT_SESSION_NUM_ITER = int(_d("session_params.num_iter"))
+_DEFAULT_SESSION_NUM_ITER = int(_d("extra_parameters.num_iter"))
 _DEFAULT_SESSION_SPECTRUM = bool(_d("session_params.spectrum"))
-_DEFAULT_SESSION_WEIGHT_SAME_TEAMMATE = float(_d("session_params.weight_same_teammate"))
-_DEFAULT_SESSION_NEVER_MET_BONUS_PER_PLAYER = float(_d("session_params.never_met_bonus_per_player"))
-_DEFAULT_SESSION_NEVER_MET_BONUS_CAP = float(_d("session_params.never_met_bonus_cap"))
+_DEFAULT_SESSION_WEIGHT_SAME_TEAMMATE = float(_d("extra_parameters.weight_same_teammate"))
+_DEFAULT_SESSION_NEVER_MET_BONUS_PER_PLAYER = float(_d("extra_parameters.never_met_bonus_per_player"))
+_DEFAULT_SESSION_NEVER_MET_BONUS_CAP = float(_d("extra_parameters.never_met_bonus_cap"))
 _DEFAULT_TYPE_PREFERENCES = list(_d("ui.round_type_preferences"))
 _DEFAULT_GENDER_PREFERENCES = list(_d("ui.round_gender_preferences"))
 
@@ -1158,8 +1157,9 @@ class GamesRound:
     def _resolve_params(self):
         """Resolve all config values from game_optimization and happiness_config once."""
         extra = getattr(self, "extra_parameters", None) or {}
-        go = get_parameter(extra, "game_optimization")
-        hc = get_parameter(extra, "happiness")
+        resolved_extra, _unknown_extra = resolve_extra_parameters(extra)
+        go = resolved_extra["game_optimization"]
+        hc = resolved_extra["happiness"]
         level_round_level_up_to = go["games_by_level"]["_level_sorter"].get(
             "round_level_up_to"
         )
@@ -1198,7 +1198,7 @@ class GamesRound:
             ),
             "level_sorter_round_level_up_to": level_round_level_up_to,
             "level_sorter_max_noise_factor": go["games_by_level"]["_level_sorter"]["max_noise_factor"],
-            "games_by_level_not_playing_level_priority_strength": go["games_by_level"]["not_playing"]["level_priority_strength"],
+            "games_by_level_not_playing_level_priority_strength": hc["level_round_play_priority"],
         }
 
     def _happiness_update_kwargs(self, seed, level_gap_tol, spectrum):

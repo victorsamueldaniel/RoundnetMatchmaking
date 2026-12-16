@@ -1,12 +1,18 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
-import { fetchDefaults, viewSession } from './api'
+import { fetchDefaults, viewSession, type Defaults } from './api'
 import { toast, Toasts } from './components/toast'
 import { Button } from './components/ui'
 import { ContactScreen } from './screens/Contact'
 import { EditorScreen } from './screens/Editor'
 import { GamesScreen } from './screens/Games'
 import { GenerateScreen } from './screens/Generate'
-import { useStore, type Tab } from './store'
+import { ParameterMigrationDialog } from './screens/Dialogs'
+import {
+  findExtraParameterMismatches,
+  useStore,
+  type Tab,
+  type ExtraParameterMismatch,
+} from './store'
 
 const PlotsScreen = lazy(() => import('./screens/Plots'))
 
@@ -39,11 +45,33 @@ export default function App() {
   const setTab = useStore((s) => s.setTab)
   const settings = useStore((s) => s.settings)
   const applyDefaults = useStore((s) => s.applyDefaults)
+  const setExtraParameters = useStore((s) => s.setExtraParameters)
+  const updateSettings = useStore((s) => s.updateSettings)
   const [error, setError] = useState<string | null>(null)
+  const [migration, setMigration] = useState<{
+    mismatches: ExtraParameterMismatch[]
+    oldParameters: Record<string, unknown>
+    defaults: Defaults
+  } | null>(null)
 
   useEffect(() => {
     fetchDefaults()
-      .then(applyDefaults)
+      .then((defaults) => {
+        const oldParameters = useStore.getState().extraParameters
+        const mismatches = findExtraParameterMismatches(
+          oldParameters,
+          defaults.extra_parameters,
+        )
+        if (mismatches.length > 0 && oldParameters) {
+          setMigration({
+            mismatches,
+            oldParameters: { ...oldParameters },
+            defaults,
+          })
+          return
+        }
+        applyDefaults(defaults)
+      })
       .catch((e: Error) => setError(e.message))
   }, [applyDefaults])
 
@@ -65,6 +93,26 @@ export default function App() {
   return (
     <div className="min-h-dvh pb-20 md:pb-0">
       <Toasts />
+      {migration && (
+        <ParameterMigrationDialog
+          mismatches={migration.mismatches}
+          oldParameters={migration.oldParameters}
+          onConfirm={() => {
+            const canonicalExtra = migration.defaults.extra_parameters
+            setExtraParameters(canonicalExtra)
+            applyDefaults(migration.defaults)
+            const happiness = canonicalExtra.happiness
+            if (happiness && typeof happiness === 'object' && !Array.isArray(happiness)) {
+              const values = happiness as Record<string, unknown>
+              updateSettings({
+                lambdaWeight: typeof values.lambda_weight === 'number' ? values.lambda_weight : 2,
+                percentile: typeof values.percentile === 'number' ? values.percentile : 33,
+              })
+            }
+            setMigration(null)
+          }}
+        />
+      )}
       <header className="sticky top-0 z-30 border-b border-line bg-ink/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2.5">
           <img src="/logo.png" alt="" className="size-9 rounded-full" />

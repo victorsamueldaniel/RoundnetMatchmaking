@@ -13,6 +13,14 @@ from typing import Any
 
 
 _DEFAULTS_PATH = Path(__file__).with_name("default_parameters.json")
+_EXTRA_SESSION_PATHS = {
+    "num_iter": ("num_iter",),
+    "weight_same_teammate": ("weight_same_teammate",),
+    "never_met_bonus_per_player": ("never_met_bonus_per_player",),
+    "never_met_bonus_cap": ("never_met_bonus_cap",),
+    "lambda_weight": ("happiness", "lambda_weight"),
+    "percentile": ("happiness", "percentile"),
+}
 
 
 def _load_defaults_file() -> dict:
@@ -64,9 +72,41 @@ def _warn_unknown(unknown_paths: list[str], prefix: str = "") -> None:
 PARAMETER_DEFAULTS = _load_defaults_file()
 UI_DEFAULTS = _deep_copy(PARAMETER_DEFAULTS.get("ui", {}))
 EXTRA_DEFAULTS = _deep_copy(PARAMETER_DEFAULTS.get("extra_parameters", {}))
-RUNTIME_DEFAULTS = _deep_copy(PARAMETER_DEFAULTS.get("runtime_defaults", {}))
 SESSION_PARAM_DEFAULTS = _deep_copy(PARAMETER_DEFAULTS.get("session_params", {}))
 SESSION_PARAM_DEFAULTS["extra_parameters"] = _deep_copy(EXTRA_DEFAULTS)
+for _key, _path in _EXTRA_SESSION_PATHS.items():
+    _cur = EXTRA_DEFAULTS
+    _found = True
+    for _segment in _path:
+        if not isinstance(_cur, dict) or _segment not in _cur:
+            _found = False
+            break
+        _cur = _cur[_segment]
+    if _found:
+        SESSION_PARAM_DEFAULTS[_key] = _deep_copy(_cur)
+
+
+def get_defaults_snapshot() -> dict[str, dict]:
+    defaults = _load_defaults_file()
+    extra_defaults = _deep_copy(defaults.get("extra_parameters", {}))
+    session_defaults = _deep_copy(defaults.get("session_params", {}))
+    session_defaults["extra_parameters"] = _deep_copy(extra_defaults)
+    for key, path in _EXTRA_SESSION_PATHS.items():
+        cur = extra_defaults
+        found = True
+        for segment in path:
+            if not isinstance(cur, dict) or segment not in cur:
+                found = False
+                break
+            cur = cur[segment]
+        if found:
+            session_defaults[key] = _deep_copy(cur)
+    return {
+        "parameters": defaults,
+        "ui": _deep_copy(defaults.get("ui", {})),
+        "extra_parameters": extra_defaults,
+        "session_params": session_defaults,
+    }
 
 
 def get_default(path: str) -> Any:
@@ -75,7 +115,7 @@ def get_default(path: str) -> Any:
     Raises KeyError when a path segment is missing so callers do not silently
     fall back to duplicated literals.
     """
-    cur = PARAMETER_DEFAULTS
+    cur = get_defaults_snapshot()["parameters"]
     for key in path.split("."):
         if not isinstance(cur, dict) or key not in cur:
             raise KeyError(f"Unknown default parameter path: {path}")
@@ -107,7 +147,9 @@ def resolve_extra_parameters(
     warn_unknown: bool = False,
     warn_prefix: str = "extra_parameters",
 ) -> tuple[dict, list[str]]:
-    merged, unknown = _merge_known(EXTRA_DEFAULTS, overrides, "")
+    merged, unknown = _merge_known(
+        get_defaults_snapshot()["extra_parameters"], overrides, ""
+    )
     if warn_unknown:
         _warn_unknown(unknown, warn_prefix)
     return merged, unknown
@@ -119,18 +161,51 @@ def resolve_session_params(
     warn_unknown: bool = False,
     warn_prefix: str = "params",
 ) -> tuple[dict, list[str]]:
-    base = _deep_copy(SESSION_PARAM_DEFAULTS)
+    snapshot = get_defaults_snapshot()
+    base = _deep_copy(snapshot["session_params"])
     override_obj = overrides if isinstance(overrides, dict) else {}
-
     extra_override = override_obj.get("extra_parameters")
+    if not isinstance(extra_override, dict):
+        extra_override = {}
+    else:
+        extra_override = _deep_copy(extra_override)
+
+    for key, path in _EXTRA_SESSION_PATHS.items():
+        if key not in override_obj:
+            continue
+        cur = extra_override
+        for segment in path[:-1]:
+            child = cur.get(segment)
+            if not isinstance(child, dict):
+                child = {}
+                cur[segment] = child
+            cur = child
+        cur[path[-1]] = _deep_copy(override_obj[key])
+
+    session_override_obj = {
+        key: value
+        for key, value in override_obj.items()
+        if key not in _EXTRA_SESSION_PATHS
+    }
+
     extra_merged, extra_unknown = resolve_extra_parameters(
         extra_override,
         warn_unknown=warn_unknown,
         warn_prefix=f"{warn_prefix}.extra_parameters",
     )
 
-    merged, unknown = _merge_known(base, override_obj, "")
+    merged, unknown = _merge_known(base, session_override_obj, "")
     merged["extra_parameters"] = extra_merged
+    for key, path in _EXTRA_SESSION_PATHS.items():
+        cur = extra_merged
+        found = True
+        for segment in path:
+            if not isinstance(cur, dict) or segment not in cur:
+                found = False
+                break
+            cur = cur[segment]
+        if found:
+            merged[key] = _deep_copy(cur)
 
     if warn_unknown:
         _warn_unknown(unknown, warn_prefix)

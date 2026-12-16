@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
+import { fetchDefaults } from '../api'
 import { toast } from '../components/toast'
 import { Button, Modal, Notice, Segmented } from '../components/ui'
 import { byName, SPEC_HELP } from '../lib/format'
 import { downloadJson } from '../lib/download'
-import { useStore } from '../store'
+import { findExtraParameterMismatches, useStore } from '../store'
+import type { ExtraParameterMismatch } from '../store'
 import { SPECTRUM, type Gender, type Player, type PreferredPair } from '../types'
 
 /** Same normalisation as the xlsx import: no whitespace, first letter upper case. */
@@ -253,17 +255,79 @@ export function PairsDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
+export function ParameterMigrationDialog({
+  mismatches,
+  oldParameters,
+  onConfirm,
+}: {
+  mismatches: ExtraParameterMismatch[]
+  oldParameters: Record<string, unknown>
+  onConfirm: () => void
+}) {
+  return (
+    <Modal
+      open
+      wide
+      hideClose
+      title="Old parameters detected"
+      onClose={() => {}}
+      footer={
+        <>
+          <Button
+            variant="ghost"
+            onClick={() => downloadJson(oldParameters, 'old_extra_parameters.json')}
+          >
+            Download old JSON
+          </Button>
+          <Button variant="primary" onClick={onConfirm}>
+            OK
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <p className="font-bold text-loss">
+          Your old stored parameters will be removed for compatibility reasons.
+        </p>
+        <p className="text-sm text-soft">
+          This is the last chance to retrieve them. Download the old JSON now if you may need to refer to it later.
+          After continuing, change any desired values manually in the Advanced Parameters UI.
+        </p>
+        <section>
+          <h3 className="mb-2 text-sm font-semibold text-brand-yellow">Detected mismatches</h3>
+          <ul className="max-h-64 space-y-2 overflow-y-auto rounded-lg border border-line bg-ink/60 p-3 text-sm">
+            {mismatches.map((mismatch, index) => (
+              <li key={`${mismatch.path}-${index}`}>
+                <code className="text-brand-yellow">{mismatch.path}</code>
+                <span className="text-soft"> — {mismatch.detail}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </Modal>
+  )
+}
+
 export function AdvancedDialog({ onClose }: { onClose: () => void }) {
   const extra = useStore((s) => s.extraParameters)
-  const defaults = useStore((s) => s.extraDefaults)
+  const applyDefaults = useStore((s) => s.applyDefaults)
   const setExtra = useStore((s) => s.setExtraParameters)
   const [text, setText] = useState(() => JSON.stringify(extra, null, 2))
   const [error, setError] = useState<string | null>(null)
+  const [saveMismatch, setSaveMismatch] = useState<ExtraParameterMismatch[]>([])
 
-  const save = () => {
+  const save = async () => {
     try {
       const value = JSON.parse(text)
       if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('Expected a JSON object.')
+      const defaults = await fetchDefaults()
+      const mismatches = findExtraParameterMismatches(value, defaults.extra_parameters)
+      if (mismatches.length > 0) {
+        setSaveMismatch(mismatches)
+        return
+      }
+      setSaveMismatch([])
       setExtra(value)
       toast('success', 'Advanced parameters saved.')
       onClose()
@@ -273,7 +337,8 @@ export function AdvancedDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal
+    <>
+      <Modal
       open
       wide
       title="Advanced parameters"
@@ -304,7 +369,21 @@ export function AdvancedDialog({ onClose }: { onClose: () => void }) {
           >
             Download
           </Button>
-          <Button variant="ghost" onClick={() => setText(JSON.stringify(defaults, null, 2))}>
+          <Button
+            variant="ghost"
+            onClick={async () => {
+              try {
+                const freshDefaults = await fetchDefaults()
+                applyDefaults(freshDefaults)
+                setExtra(freshDefaults.extra_parameters)
+                setText(JSON.stringify(freshDefaults.extra_parameters, null, 2))
+                setError(null)
+              } catch (e) {
+                setError((e as Error).message)
+                toast('error', 'Could not refresh defaults from the server.')
+              }
+            }}
+          >
             Reset to defaults
           </Button>
           <Button variant="primary" onClick={save}>
@@ -317,6 +396,18 @@ export function AdvancedDialog({ onClose }: { onClose: () => void }) {
         Generation knobs of <code>extra_parameters.json</code>: seed range, iteration budget, penalties, bonuses and spectrum thresholds.
       </p>
       {error && <Notice tone="error">{error}</Notice>}
+      {saveMismatch.length > 0 && (
+        <Notice tone="error">
+          <p className="font-semibold">Some keys are missing or do not exist.</p>
+          <ul className="mt-2 space-y-1">
+            {saveMismatch.map((mismatch, index) => (
+              <li key={`${mismatch.path}-${index}`}>
+                <code>{mismatch.path}</code> — {mismatch.detail}
+              </li>
+            ))}
+          </ul>
+        </Notice>
+      )}
       <textarea
         spellCheck={false}
         value={text}
@@ -326,7 +417,8 @@ export function AdvancedDialog({ onClose }: { onClose: () => void }) {
         }}
         className="scroll-thin mt-2 h-[55dvh] w-full rounded-lg border border-line bg-[#1e1e1e] p-3 font-mono text-xs text-[#d4d4d4]"
       />
-    </Modal>
+      </Modal>
+    </>
   )
 }
 

@@ -5,9 +5,6 @@
     "num_rounds": 4,
     "games_per_round": "auto",
     "level_gap_tol": 0.7,
-    "level_round_play_priority": 1.0,
-    "lambda_weight": 2.0,
-    "percentile": 33,
     "spectrum_enabled": true,
     "round_type_preferences": [
       "balanced",
@@ -25,12 +22,6 @@
   "session_params": {
     "level_gap_tol": 0.7,
     "games_per_round": "auto",
-    "num_iter": 435,
-    "lambda_weight": 2.0,
-    "percentile": 33,
-    "weight_same_teammate": 5,
-    "never_met_bonus_per_player": 2,
-    "never_met_bonus_cap": 4,
     "spectrum": true,
     "female_shift": 0.0,
     "rounds_reordering": null,
@@ -39,26 +30,19 @@
   "extra_parameters": {
     "schema_version": 1,
     "first_seed": 0,
-    "last_seed": 9,
-    "num_iter": 435,
-    "weight_same_teammate": 1,
+    "last_seed": 15,
+    "num_iter": 750,
+    "weight_same_teammate": 4,
     "never_met_bonus_per_player": 2,
     "never_met_bonus_cap": 4,
     "objective": {
-      "name": "mean_min_max_happiness_objective",
-      "hyperparameters": {
-        "lambda": 2.4,
-        "percentile": 33
-      }
+      "name": "mean_min_max_happiness_objective"
     },
     "game_optimization": {
       "games_by_level": {
         "_level_sorter": {
           "max_noise_factor": 0.1,
           "round_level_up_to": 0.5
-        },
-        "not_playing": {
-          "level_priority_strength": 1
         }
       },
       "generate_all_game_combinations": {
@@ -89,6 +73,9 @@
       }
     },
     "happiness": {
+      "level_round_play_priority": 1.0,
+      "lambda_weight": 2.0,
+      "percentile": 33,
       "penalties": {
         "same_people_in_game_history": {
           "weight_same_teammate_divisor": 2
@@ -114,23 +101,5 @@
       }
     },
     "print_progress": true
-  },
-  "runtime_defaults": {
-    "games_round": {
-      "num_iter": 40,
-      "level_gap_tol": 0.5,
-      "weight_same_teammate": 5,
-      "never_met_bonus_per_player": 2,
-      "never_met_bonus_cap": 4
-    },
-    "game_of_four": {
-      "weight_same_teammate": 4
-    },
-    "objective": {
-      "mean_std_lambda_weight": 2.0,
-      "mean_min_max_lambda_weight": 2.0,
-      "session_score_lambda_weight": 2.4,
-      "percentile": 10
-    }
   }
 }

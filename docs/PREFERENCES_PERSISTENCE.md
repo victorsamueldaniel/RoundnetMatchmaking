@@ -15,10 +15,12 @@ and are loaded through [core/default_parameters.py](../core/default_parameters.p
 - Backend defaults and merge rules come from [core/default_parameters.json](../core/default_parameters.json).
 - Generation request overrides are merged via `resolve_extra_parameters()` and `resolve_session_params()` in
   [core/default_parameters.py](../core/default_parameters.py).
+- `/api/defaults` reads `core/default_parameters.json` at request time (no backend restart required for local default edits to appear in the web reset flow).
 - Runtime code reads canonical values through generic accessors (`get_default()` and `get_parameter()`),
   so adding a new JSON parameter does not require adding mirrored fallback literals in core modules.
 - Unknown override keys are warned and ignored (server log warning), preserving stability.
 - Saved session documents store the full resolved `params` object (including resolved `extra_parameters`) for replay consistency.
+- Session-level knobs that overlap expert config (`num_iter`, `weight_same_teammate`, `never_met_bonus_per_player`, `never_met_bonus_cap`) are now sourced from `extra_parameters` and mirrored into resolved session params by `resolve_session_params()`.
 
 Merge precedence in active webapp flow:
 
@@ -56,9 +58,6 @@ No user prompt, no opt-in.
 | `num_rounds` | int | `4` | Rounds +/− buttons |
 | `games_per_round` | str or int | `"auto"` | Games/round dropdown |
 | `level_gap_tol` | float | `0.7` | Level gap tolerance slider |
-| `level_round_play_priority` | float | `1.0` | Level-round play-priority slider |
-| `lambda_weight` | float | `2.0` | Lambda weight slider |
-| `percentile` | int | `33` | Percentile slider |
 | `spectrum_enabled` | bool | `true` | Spectrum toggle |
 | `round_type_preferences` | list[str] | `["balanced","balanced","level","level"]` | Per-round type toggles |
 | `round_gender_preferences` | list[str] | `["open","mixed","mixed","open"]` | Per-round gender toggles |
@@ -96,13 +95,14 @@ app. `extra_parameters.json` is the stable baseline read once at startup.
 | `never_met_bonus_per_player` | `2` | Bonus per player for novel matchups |
 | `never_met_bonus_cap` | `4` | Cap on the novel-matchup bonus |
 | `objective.name` | `"mean_min_max_happiness_objective"` | Objective function name |
-| `objective.hyperparameters` | `{"lambda": 2.4, "percentile": 33}` | Objective hyperparameters |
+| `happiness.level_round_play_priority` | `1.0` | Level-round play-priority slider |
+| `happiness.lambda_weight` | `2.0` | Lambda weight for the happiness objective |
+| `happiness.percentile` | `33` | Bottom-percentile value for the happiness objective |
 
 Advanced expert knobs are nested and use script terminology to mirror call sites:
 
 - `game_optimization.games_by_level._level_sorter.max_noise_factor` (default `0.1`)
 - `game_optimization.games_by_level._level_sorter.round_level_up_to` (default `0.5`; rounds each level up to the next multiple before noise, e.g. `3.26 -> 3.5`, `4.5 -> 4.5`)
-- `game_optimization.games_by_level.not_playing.level_priority_strength` (default `1`) — how strongly level rounds keep higher-level players active; `0` falls back toward the old happiness-first sit-out tie-break
 - `game_optimization.generate_all_game_combinations.max_team_combos` (default `3`)
 - `game_optimization.spectrum.Prey.opponents_mean_level_multiplier` (default `0.7`)
 - `game_optimization.spectrum.Challenger.opponents_mean_level_multiplier` (default `0.9`)

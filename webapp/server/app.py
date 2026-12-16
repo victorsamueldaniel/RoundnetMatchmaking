@@ -35,9 +35,8 @@ from core.algorithm import (  # noqa: E402
 from core.charts import create_session_games_png  # noqa: E402
 from core.data_loader import load_players_frame  # noqa: E402
 from core.default_parameters import (  # noqa: E402
-    EXTRA_DEFAULTS,
     SESSION_PARAM_DEFAULTS,
-    UI_DEFAULTS,
+    get_defaults_snapshot,
     resolve_extra_parameters,
     resolve_session_params,
 )
@@ -56,8 +55,8 @@ console.install()
 
 MAX_PLAYERS = 200
 MAX_ROUNDS = 20
-MAX_SEEDS = 30
-MAX_NUM_ITER = 2000
+MAX_SEEDS = 1001
+MAX_NUM_ITER = 100000
 MAX_WAITING_GENERATIONS = 3
 ROUND_TYPES = {"balanced", "level"}
 ROUND_GENDERS = {"open", "mixed"}
@@ -74,6 +73,9 @@ class _Cancelled(Exception):
 
 
 app = FastAPI(title="Roundnet Matchmaking")
+
+_DEFAULT_EXTRA_PARAMETERS = get_defaults_snapshot()["extra_parameters"]
+_DEFAULT_HAPPINESS = _DEFAULT_EXTRA_PARAMETERS["happiness"]
 
 
 def _clean(value):
@@ -93,9 +95,9 @@ class GenerateRequest(BaseModel):
     gender_preferences: list[str]
     games_per_round: int | None = Field(default=None, ge=1, le=50)
     level_gap_tol: float = float(SESSION_PARAM_DEFAULTS["level_gap_tol"])
-    lambda_weight: float = float(SESSION_PARAM_DEFAULTS["lambda_weight"])
+    lambda_weight: float = float(_DEFAULT_HAPPINESS["lambda_weight"])
     percentile: float = Field(
-        default=float(SESSION_PARAM_DEFAULTS["percentile"]), ge=0, le=100
+        default=float(_DEFAULT_HAPPINESS["percentile"]), ge=0, le=100
     )
     female_shift: float = 0.0
     spectrum: bool = bool(SESSION_PARAM_DEFAULTS["spectrum"])
@@ -119,10 +121,12 @@ def health():
 
 
 @app.get("/api/defaults")
-def defaults():
+def defaults(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    snapshot = get_defaults_snapshot()
     return {
-        "ui": UI_DEFAULTS,
-        "extra_parameters": EXTRA_DEFAULTS,
+        "ui": snapshot["ui"],
+        "extra_parameters": snapshot["extra_parameters"],
         "player_fields": PLAYER_FIELDS,
     }
 
@@ -388,7 +392,7 @@ def generate(request: GenerateRequest):
                 print("Starting session generation...")
                 print(f"Testing seeds {first_seed} to {last_seed}\n")
                 session, seed = run_session_generation_with_seed_optimization(
-                    df=                    players_dataframe(players),
+                    df=players_dataframe(players),
                     amount_of_rounds=request.amount_of_rounds,
                     player_round_availability=normalized_availability,
                     roster_spread_levels_reference=roster_spread_levels_reference,

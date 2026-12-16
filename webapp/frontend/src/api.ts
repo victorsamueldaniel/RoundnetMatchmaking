@@ -5,8 +5,6 @@ export type Defaults = {
     num_rounds: number
     games_per_round: string
     level_gap_tol: number
-    lambda_weight: number
-    percentile: number
     spectrum_enabled: boolean
     round_type_preferences: RoundType[]
     round_gender_preferences: RoundGender[]

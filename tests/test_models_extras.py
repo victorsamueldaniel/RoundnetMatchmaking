@@ -245,6 +245,26 @@ def _level_round(players):
     )
 
 
+def test_gamesround_resolves_empty_extra_parameter_sections_with_defaults():
+    players = [_player(f"P{i}", 0.0, level=2.0 + i * 0.1) for i in range(4)]
+    round_obj = GamesRound(
+        list_of_players=players,
+        amount_of_games=1,
+        players_per_team=2,
+        type_preference="level",
+        gender_preference="open",
+        level_gap_tol=1.0,
+        num_iter=1,
+        spectrum=False,
+        seed=0,
+        game_optimization={},
+        happiness={},
+    )
+
+    assert round_obj._params["team_combo_cap"] == 3
+    assert round_obj._params["level_sorter_round_level_up_to"] == pytest.approx(0.5)
+
+
 def test_level_round_bonus_mapping_promoted_same_lower():
     players = [
         _player("P8", 0.0, level=8.0),

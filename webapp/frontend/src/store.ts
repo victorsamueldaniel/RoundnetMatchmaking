@@ -105,22 +105,167 @@ const DEFAULT_GENDERS: RoundGender[] = ['open', 'mixed', 'mixed', 'open']
 const MAX_CONSOLE = 400_000
 const MAX_RECENT = 5
 
+const deepMergeDefaults = (defaults: Record<string, unknown>, value: Record<string, unknown>): Record<string, unknown> => {
+  const merged = { ...defaults }
+  for (const [key, override] of Object.entries(value)) {
+    const base = merged[key]
+    if (
+      base && typeof base === 'object' && !Array.isArray(base) &&
+      override && typeof override === 'object' && !Array.isArray(override)
+    ) {
+      merged[key] = deepMergeDefaults(base as Record<string, unknown>, override as Record<string, unknown>)
+    } else {
+      merged[key] = override
+    }
+  }
+  return merged
+}
+
+export type ExtraParameterMismatch = {
+  kind: 'missing' | 'removed' | 'moved' | 'type'
+  path: string
+  detail: string
+}
+
+const hasOwn = (value: Record<string, unknown>, key: string) => Object.prototype.hasOwnProperty.call(value, key)
+
+const getAtPath = (value: Record<string, unknown>, path: string[]): unknown => {
+  let cur: unknown = value
+  for (const segment of path) {
+    if (!cur || typeof cur !== 'object' || Array.isArray(cur) || !hasOwn(cur as Record<string, unknown>, segment)) return undefined
+    cur = (cur as Record<string, unknown>)[segment]
+  }
+  return cur
+}
+
+const formatDefaultValue = (value: unknown): string => {
+  const serialized = JSON.stringify(value)
+  return serialized === undefined ? String(value) : serialized
+}
+
+export const findExtraParameterMismatches = (
+  oldValue: Record<string, unknown> | null,
+  canonicalValue: Record<string, unknown>,
+): ExtraParameterMismatch[] => {
+  if (!oldValue) return []
+
+  const mismatches: ExtraParameterMismatch[] = []
+  const movedPaths = [
+    {
+      oldPath: ['objective', 'hyperparameters', 'lambda'],
+      newPath: 'happiness.lambda_weight',
+      label: 'objective hyperparameter lambda',
+    },
+    {
+      oldPath: ['objective', 'hyperparameters', 'percentile'],
+      newPath: 'happiness.percentile',
+      label: 'objective hyperparameter percentile',
+    },
+    {
+      oldPath: ['game_optimization', 'games_by_level', 'not_playing', 'level_priority_strength'],
+      newPath: 'happiness.level_round_play_priority',
+      label: 'game optimization level priority',
+    },
+  ]
+
+  const isLegacyPrefixRemoved = (path: string) =>
+    path === 'objective.hyperparameters' ||
+    path.startsWith('objective.hyperparameters.') ||
+    path === 'game_optimization.games_by_level.not_playing' ||
+    path.startsWith('game_optimization.games_by_level.not_playing.')
+
+  for (const moved of movedPaths) {
+    if (getAtPath(oldValue, moved.oldPath) !== undefined) {
+      mismatches.push({
+        kind: 'moved',
+        path: moved.oldPath.join('.'),
+        detail: `${moved.label} moved to ${moved.newPath}`,
+      })
+    }
+  }
+
+  const compare = (old: Record<string, unknown>, canonical: Record<string, unknown>, path: string[]) => {
+    for (const key of Object.keys(canonical)) {
+      if (!hasOwn(old, key)) {
+        const keyPath = [...path, key].join('.')
+        mismatches.push({
+          kind: 'missing',
+          path: keyPath,
+          detail: `parameter missing. Default value: ${formatDefaultValue(canonical[key])}`,
+        })
+        continue
+      }
+      const oldChild = old[key]
+      const canonicalChild = canonical[key]
+      if (
+        canonicalChild !== null &&
+        typeof canonicalChild === 'object' &&
+        !Array.isArray(canonicalChild)
+      ) {
+        if (!oldChild || typeof oldChild !== 'object' || Array.isArray(oldChild)) {
+          mismatches.push({
+            kind: 'type',
+            path: [...path, key].join('.'),
+            detail: `"${[...path, key].join('.')}" must be a JSON object`,
+          })
+        } else {
+          compare(
+            oldChild as Record<string, unknown>,
+            canonicalChild as Record<string, unknown>,
+            [...path, key],
+          )
+        }
+      } else if (Array.isArray(canonicalChild) && (!Array.isArray(oldChild) || typeof oldChild !== typeof canonicalChild)) {
+        mismatches.push({
+          kind: 'type',
+          path: [...path, key].join('.'),
+          detail: `"${[...path, key].join('.')}" must be an array`,
+        })
+      } else if (
+        !Array.isArray(canonicalChild) &&
+        canonicalChild !== null &&
+        typeof canonicalChild !== 'object' &&
+        typeof oldChild !== typeof canonicalChild
+      ) {
+        mismatches.push({
+          kind: 'type',
+          path: [...path, key].join('.'),
+          detail: `"${[...path, key].join('.')}" has type ${typeof oldChild}; expected ${typeof canonicalChild}`,
+        })
+      }
+    }
+
+    for (const key of Object.keys(old)) {
+      const keyPath = [...path, key].join('.')
+      if (isLegacyPrefixRemoved(keyPath)) continue
+      if (!hasOwn(canonical, key)) {
+        mismatches.push({
+          kind: 'removed',
+          path: keyPath,
+          detail: `Removed/unknown parameter "${keyPath}"`,
+        })
+      }
+    }
+  }
+
+  compare(oldValue, canonicalValue, [])
+  const unique = new Map<string, ExtraParameterMismatch>()
+  for (const mismatch of mismatches) unique.set(`${mismatch.kind}:${mismatch.path}:${mismatch.detail}`, mismatch)
+  return [...unique.values()]
+}
+
 const normalizeSessionExtraParameters = (value: unknown, fallback: Record<string, unknown> | null) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return fallback
   const extra = { ...(value as Record<string, unknown>) }
   delete extra.level_gap_tol
   delete extra.games_per_round
-  delete extra.num_iter
   delete extra.lambda_weight
   delete extra.percentile
-  delete extra.weight_same_teammate
-  delete extra.never_met_bonus_per_player
-  delete extra.never_met_bonus_cap
   delete extra.spectrum
   delete extra.female_shift
   delete extra.rounds_reordering
   delete extra.extra_parameters
-  return extra
+  return fallback ? deepMergeDefaults(fallback, extra) : extra
 }
 
 /** localStorage that never throws: a full or blocked storage must not break the app. */
@@ -381,20 +526,30 @@ export const useStore = create<State>()(
 
       setTab: (tab) => set({ tab }),
       applyDefaults: (defaults) =>
-        set((s) => ({
-          extraDefaults: defaults.extra_parameters,
-          extraParameters: s.extraParameters ?? defaults.extra_parameters,
-          settings: s.settings ?? {
-            numRounds: defaults.ui.num_rounds,
-            gamesPerRound: defaults.ui.games_per_round,
-            levelGapTol: defaults.ui.level_gap_tol,
-            lambdaWeight: defaults.ui.lambda_weight,
-            percentile: defaults.ui.percentile,
-            spectrum: defaults.ui.spectrum_enabled,
-            roundTypes: defaults.ui.round_type_preferences,
-            roundGenders: defaults.ui.round_gender_preferences,
-          },
-        })),
+        set((s) => {
+          const happiness = defaults.extra_parameters.happiness
+          const happinessDefaults =
+            happiness && typeof happiness === 'object' && !Array.isArray(happiness)
+              ? happiness as Record<string, unknown>
+              : {}
+          const extraParameters = s.extraParameters
+            ? deepMergeDefaults(defaults.extra_parameters, s.extraParameters)
+            : defaults.extra_parameters
+          return {
+            extraDefaults: defaults.extra_parameters,
+            extraParameters,
+            settings: s.settings ?? {
+              numRounds: defaults.ui.num_rounds,
+              gamesPerRound: defaults.ui.games_per_round,
+              levelGapTol: defaults.ui.level_gap_tol,
+              lambdaWeight: typeof happinessDefaults.lambda_weight === 'number' ? happinessDefaults.lambda_weight : 2,
+              percentile: typeof happinessDefaults.percentile === 'number' ? happinessDefaults.percentile : 33,
+              spectrum: defaults.ui.spectrum_enabled,
+              roundTypes: defaults.ui.round_type_preferences,
+              roundGenders: defaults.ui.round_gender_preferences,
+            },
+          }
+        }),
       setRoster: (players) =>
         set((s) => {
           const ids = new Set(players.map((p) => p.id))
@@ -730,10 +885,10 @@ export const useStore = create<State>()(
             state.historyCurrentIndex = Math.max(0, state.history.length - 1)
           }
           if (!Array.isArray((state as any).historyOperations)) {
-            ;(state as any).historyOperations = []
+            ; (state as any).historyOperations = []
           }
           if (!Array.isArray((state as any).pendingRoundOrder)) {
-            ;(state as any).pendingRoundOrder = null
+            ; (state as any).pendingRoundOrder = null
           }
           if (state.document) {
             state.document = withEditorHistory(

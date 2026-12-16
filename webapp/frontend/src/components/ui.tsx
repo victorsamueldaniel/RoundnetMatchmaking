@@ -114,6 +114,7 @@ export function Modal({
   children,
   footer,
   wide = false,
+  hideClose = false,
 }: {
   open: boolean
   title: ReactNode
@@ -121,6 +122,7 @@ export function Modal({
   children: ReactNode
   footer?: ReactNode
   wide?: boolean
+  hideClose?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -142,9 +144,11 @@ export function Modal({
         <div className="flex max-h-[92dvh] flex-col">
           <header className="flex items-center justify-between gap-3 bg-brand-red px-4 py-3">
             <h2 className="text-base font-semibold text-brand-yellow">{title}</h2>
-            <button onClick={onClose} aria-label="Close" className="rounded-md px-2 text-xl leading-none text-white/80 hover:text-white">
-              ×
-            </button>
+            {!hideClose && (
+              <button onClick={onClose} aria-label="Close" className="rounded-md px-2 text-xl leading-none text-white/80 hover:text-white">
+                ×
+              </button>
+            )}
           </header>
           <div className="scroll-thin flex-1 overflow-y-auto p-4">{children}</div>
           {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3">{footer}</footer>}
